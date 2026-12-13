@@ -15,21 +15,21 @@ import { useToast } from "@/components/ToastProvider";
 import { apiGet, apiSend } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
 
+import { EXPENSE_TYPE_VALUES, EXPENSE_LABELS, type ExpenseTypeValue } from "@/lib/expense-types";
+
 type Expense = {
   id: string;
-  type: "rent" | "salary" | "capital" | "other";
+  type: ExpenseTypeValue;
   amount: number;
   note: string;
   spentOn: string;
   createdAt: string;
 };
 
-const TYPES: { value: Expense["type"]; label: string }[] = [
-  { value: "rent", label: "Rent" },
-  { value: "salary", label: "Salary" },
-  { value: "capital", label: "Capital" },
-  { value: "other", label: "Other" },
-];
+const TYPES: { value: ExpenseTypeValue; label: string }[] = EXPENSE_TYPE_VALUES.map(v => ({
+  value: v,
+  label: EXPENSE_LABELS[v],
+}));
 
 export default function ExpensesPage() {
   const qc = useQueryClient();
@@ -39,7 +39,7 @@ export default function ExpensesPage() {
     queryFn: () => apiGet<{ expenses: Expense[] }>("/api/expenses"),
   });
 
-  const [type, setType] = useState<Expense["type"]>("rent");
+  const [type, setType] = useState<ExpenseTypeValue>("ingredients");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [spentOn, setSpentOn] = useState(() =>
@@ -106,14 +106,14 @@ export default function ExpensesPage() {
       <form onSubmit={submit} className="card mb-4 space-y-3 p-4">
         <div>
           <span className="label">Type</span>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="flex flex-wrap gap-2">
             {TYPES.map((t) => (
               <button
                 key={t.value}
                 type="button"
                 onClick={() => setType(t.value)}
                 className={cn(
-                  "rounded-xl border py-2 text-sm font-medium transition",
+                  "rounded-xl border px-3 py-2 text-sm font-medium transition",
                   type === t.value
                     ? "border-brand bg-brand text-white"
                     : "border-black/10 bg-white text-ink/60"
@@ -166,7 +166,7 @@ export default function ExpensesPage() {
             className="input"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. August rent, cook salary…"
+            placeholder="e.g. Chicken and rice for Saturday pop-up"
           />
         </div>
 
@@ -195,7 +195,7 @@ export default function ExpensesPage() {
         <EmptyState
           icon={<Wallet size={40} />}
           title="No expenses logged yet."
-          hint="Log rent, salaries, and capital to track net position."
+          hint="Log ingredients, stall fees, staff and transport to track net position."
         />
       ) : (
         <div className="space-y-2">
@@ -207,7 +207,7 @@ export default function ExpensesPage() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-semibold uppercase text-ink/60">
-                    {e.type}
+                    {EXPENSE_LABELS[e.type] ?? e.type}
                   </span>
                   <span className="text-xs text-ink/40">
                     {format(new Date(e.spentOn), "dd MMM yyyy")}

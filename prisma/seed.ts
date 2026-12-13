@@ -1,6 +1,5 @@
 /**
- * Seed script — creates the owner account only. Menu items are managed in
- * the app at /menu.
+ * Seed script — creates the owner account and placeholder menu items.
  *
  * Run with:  npm run db:seed   (after DATABASE_URL points at a real DB and
  * migrations have been applied).
@@ -33,6 +32,50 @@ async function main() {
     create: { email, name, password: passwordHash, role: Role.owner },
   });
   console.log(`✓ Owner account ready: ${email}`);
+
+  // Idempotent menu seeding — only seed when menu is empty
+  const menuItemCount = await prisma.menuItem.count();
+
+  if (menuItemCount === 0) {
+    await prisma.menuItem.create({
+      data: {
+        name: "Chicken Tikka Biryani",
+        category: "Biryani",
+        isActive: true,
+        sizes: {
+          create: [
+            { label: "500 ml", price: 100, sortOrder: 0 },
+            { label: "750 ml", price: 150, sortOrder: 1 },
+            { label: "1000 ml", price: 200, sortOrder: 2 },
+          ],
+        },
+      },
+    });
+    console.log("✓ Created Chicken Tikka Biryani");
+
+    await prisma.menuItem.create({
+      data: {
+        name: "Paneer Tikka Biryani",
+        category: "Biryani",
+        isActive: true,
+        sizes: {
+          create: [
+            { label: "500 ml", price: 100, sortOrder: 0 },
+            { label: "750 ml", price: 150, sortOrder: 1 },
+            { label: "1000 ml", price: 200, sortOrder: 2 },
+          ],
+        },
+      },
+    });
+    console.log("✓ Created Paneer Tikka Biryani");
+
+    console.warn(
+      "\n⚠️  PLACEHOLDER PRICES: Rs 100/150/200 are sample values." +
+        "\n   Edit actual prices at /menu before real use.\n"
+    );
+  } else {
+    console.log("Menu already has items; skipping menu seed.");
+  }
 }
 
 main()

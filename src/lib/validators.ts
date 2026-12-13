@@ -1,51 +1,121 @@
 import { z } from "zod";
+import { EXPENSE_TYPE_VALUES } from "@/lib/expense-types";
 
-export const orderItemSchema = z.object({
-  menuItemId: z.string().uuid().nullable().optional(),
-  itemName: z.string().min(1),
-  unitPrice: z.number().nonnegative(),
-  quantity: z.number().int().positive(),
+export const orderLineSchema = z.object({
+  sizeId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(99),
 });
 
-// Shared optional fields for who/where an order is (dine-in table, phone customer).
-const orderMetaShape = {
-  tableNo: z.number().int().positive().nullable().optional(),
-  customerName: z.string().max(120).nullable().optional(),
-  customerPhone: z.string().max(20).nullable().optional(),
-};
+export const PHONE_REGEX = /^[0-9+()\-\s]{7,20}$/;
 
-export const createOrderSchema = z.object({
-  orderType: z.enum(["dine_in", "phone"]).default("dine_in"),
-  items: z.array(orderItemSchema).min(1, "An order needs at least one item"),
-  ...orderMetaShape,
-});
-
-// PATCH may change the order type and/or its table/customer metadata.
-export const updateOrderSchema = z
+export const createOrderSchema = z
   .object({
-    orderType: z.enum(["dine_in", "phone"]).optional(),
-    ...orderMetaShape,
+    orderType: z.enum(["walk_in", "pre_order"]).default("walk_in"),
+    customerName: z.string().trim().max(120).nullable().optional(),
+    customerPhone: z.string().trim().max(20).nullable().optional(),
+    items: z.array(orderLineSchema).min(1).max(50),
   })
-  .refine((v) => Object.keys(v).length > 0, {
-    message: "No fields to update",
+  .superRefine((data, ctx) => {
+    if (data.orderType === "pre_order") {
+      const name = data.customerName?.trim() || "";
+      const phone = data.customerPhone?.trim() || "";
+
+      if (!name) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Customer name is required for pre-orders",
+          path: ["customerName"],
+        });
+      }
+
+      if (!phone) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Customer phone is required for pre-orders",
+          path: ["customerPhone"],
+        });
+      } else if (!PHONE_REGEX.test(phone)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Enter a valid phone number",
+          path: ["customerPhone"],
+        });
+      }
+    }
   });
 
-export const settingsSchema = z.object({
-  tableCount: z.number().int().min(0).max(100),
+export const updateOrderSchema = z
+  .object({
+    orderType: z.enum(["walk_in", "pre_order"]).optional(),
+    customerName: z.string().trim().max(120).nullable().optional(),
+    customerPhone: z.string().trim().max(20).nullable().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "No fields to update",
+  })
+  .superRefine((data, ctx) => {
+    if (data.customerPhone !== undefined) {
+      const phone = data.customerPhone?.trim() || "";
+      if (phone && !PHONE_REGEX.test(phone)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Enter a valid phone number",
+          path: ["customerPhone"],
+        });
+      }
+    }
+  });
+
+const menuSizeSchema = z.object({
+  id: z.string().uuid().optional(),
+  label: z.string().trim().min(1).max(40),
+  price: z.number().positive().max(100000),
 });
 
-export const menuItemSchema = z.object({
-  name: z.string().min(1),
-  category: z.string().min(1),
-  halfPrice: z.number().nonnegative().nullable().optional(),
-  fullPrice: z.number().nonnegative(),
+const baseMenuItemSchema = z.object({
+  name: z.string().trim().min(1),
+  category: z.string().trim().min(1),
   isActive: z.boolean().default(true),
+  sizes: z.array(menuSizeSchema).min(1).max(10),
 });
 
-export const menuItemUpdateSchema = menuItemSchema.partial();
+export const menuItemSchema = baseMenuItemSchema.refine(
+  (data) => {
+    const labels = data.sizes.map((s) => s.label.toLowerCase().trim());
+    return new Set(labels).size === labels.length;
+  },
+  {
+    message: "Size labels must be unique",
+    path: ["sizes"],
+  }
+);
+
+export const menuItemUpdateSchema = baseMenuItemSchema
+  .partial()
+  .refine(
+    (data) => {
+      if (!data.sizes) return true;
+      const labels = data.sizes.map((s) => s.label.toLowerCase().trim());
+      return new Set(labels).size === labels.length;
+    },
+    {
+      message: "Size labels must be unique",
+      path: ["sizes"],
+    }
+  )
+  .refine(
+    (data) => {
+      if (!data.sizes) return true;
+      return data.sizes.length >= 1;
+    },
+    {
+      message: "At least one size is required",
+      path: ["sizes"],
+    }
+  );
 
 export const expenseSchema = z.object({
-  type: z.enum(["rent", "salary", "capital", "other"]),
+  type: z.enum(EXPENSE_TYPE_VALUES),
   amount: z.number().positive(),
   note: z.string().max(500).optional().default(""),
   spentOn: z.string().refine((s) => !Number.isNaN(Date.parse(s)), {

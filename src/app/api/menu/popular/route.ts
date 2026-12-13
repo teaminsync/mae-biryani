@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/api-auth";
-import { toNum } from "@/lib/utils";
+import { serializeMenuItem } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/menu/popular?limit=8
- * The most-ordered active items, in popularity order — powers the "Popular"
- * quick-add row on the order screen so the dishes sold most often are one tap
- * away, no scrolling or typing.
+ * The most-ordered active items, in popularity order.
  */
 export async function GET(req: NextRequest) {
   const auth = await requireUser();
@@ -24,7 +22,7 @@ export async function GET(req: NextRequest) {
     where: { menuItemId: { not: null } },
     _sum: { quantity: true },
     orderBy: { _sum: { quantity: "desc" } },
-    take: limit * 3, // over-fetch: some may now be inactive or deleted
+    take: limit * 3, // over-fetch: some may now be inactive or missing sizes
   });
 
   const ids = grouped
@@ -35,22 +33,16 @@ export async function GET(req: NextRequest) {
 
   const items = await prisma.menuItem.findMany({
     where: { id: { in: ids }, isActive: true },
+    include: { sizes: true },
   });
-  const byId = new Map(items.map((i) => [i.id, i]));
 
-  // Keep popularity order, drop inactive/missing, cap at limit.
+  // Keep popularity order, drop inactive/missing, require at least one size, cap at limit
+  const byId = new Map(items.map((i) => [i.id, i]));
   const ordered = ids
     .map((id) => byId.get(id))
-    .filter((i): i is NonNullable<typeof i> => i != null)
+    .filter((i): i is NonNullable<typeof i> => i != null && i.sizes.length > 0)
     .slice(0, limit)
-    .map((i) => ({
-      id: i.id,
-      name: i.name,
-      category: i.category,
-      halfPrice: i.halfPrice == null ? null : toNum(i.halfPrice),
-      fullPrice: toNum(i.fullPrice),
-      isActive: i.isActive,
-    }));
+    .map(serializeMenuItem);
 
   return NextResponse.json({ items: ordered });
 }

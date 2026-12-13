@@ -6,40 +6,30 @@ import { Plus, Minus, X, Search, Star } from "lucide-react";
 import { CenteredSpinner, ErrorState, Spinner } from "@/components/ui";
 import { apiGet } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
+import { PHONE_REGEX } from "@/lib/validators";
 import {
   type CartLine,
   type MenuItem,
   type OrderType,
   type PayloadItem,
-  type Size,
   lineName,
 } from "@/lib/types";
-
-const GRAVY_PRICE = 10;
 
 export type ComposerSubmit = {
   items: PayloadItem[];
   orderType: OrderType;
-  tableNo: number | null;
   customerName: string | null;
   customerPhone: string | null;
 };
 
 /**
- * Tap-to-order menu grid + cart + pinned footer. Shared by the new-order screen
- * and the "add items to an existing order" detail screen.
- *
- * Normally `onSubmit` resolves on success (the cart clears) and rejects on
- * failure (the cart is kept and a Retry is shown). In `optimistic` mode the
- * cart clears the instant Save is tapped and `onSubmit` runs in the background —
- * the caller owns success/failure feedback (used on the busy new-order screen so
- * it feels instant during a rush).
+ * Tap-to-order menu grid + cart + pinned footer.
  */
 export function OrderComposer({
   submitLabel,
   onSubmit,
   showOrderType = false,
-  initialOrderType = "dine_in",
+  initialOrderType = "walk_in",
   resetOrderTypeOnSuccess = false,
   emptyHint = "Tap items to add",
   optimistic = false,
@@ -57,7 +47,6 @@ export function OrderComposer({
     queryFn: () => apiGet<{ items: MenuItem[] }>("/api/menu?activeOnly=true"),
   });
 
-  // Most-ordered items for the pinned "Popular" quick-add row.
   const popularQuery = useQuery({
     queryKey: ["menu", "popular"],
     queryFn: () => apiGet<{ items: MenuItem[] }>("/api/menu/popular?limit=6"),
@@ -70,19 +59,10 @@ export function OrderComposer({
     return ["All", ...Array.from(set)];
   }, [items]);
 
-  // Table count is only needed when this composer captures order type (new order).
-  const settingsQuery = useQuery({
-    queryKey: ["settings"],
-    queryFn: () => apiGet<{ tableCount: number }>("/api/settings"),
-    enabled: showOrderType,
-  });
-  const tableCount = settingsQuery.data?.tableCount ?? 0;
-
   const [activeCat, setActiveCat] = useState("All");
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [orderType, setOrderType] = useState<OrderType>(initialOrderType);
-  const [tableNo, setTableNo] = useState<number | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [saving, setSaving] = useState(false);
@@ -98,12 +78,8 @@ export function OrderComposer({
   const total = cart.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
   const itemCount = cart.reduce((s, l) => s + l.quantity, 0);
 
-  function addToCart(item: MenuItem, size: Size) {
-    const price =
-      size === "half"
-        ? item.halfPrice ?? item.fullPrice ?? 0
-        : item.fullPrice ?? 0;
-    const key = `${item.id}:${size}:n`;
+  function addToCart(item: MenuItem, sizeId: string, sizeLabel: string, price: number) {
+    const key = sizeId;
 
     setCart((prev) => {
       const idx = prev.findIndex((l) => l.key === key);
@@ -116,10 +92,10 @@ export function OrderComposer({
         ...prev,
         {
           key,
+          sizeId,
           menuItemId: item.id,
           baseName: item.name,
-          size,
-          gravy: false,
+          sizeLabel,
           unitPrice: price,
           quantity: 1,
         },
@@ -140,38 +116,14 @@ export function OrderComposer({
     setCart((prev) => prev.filter((l) => l.key !== key));
   }
 
-  function toggleGravy(line: CartLine) {
-    const gravy = !line.gravy;
-    const basePrice = line.gravy ? line.unitPrice - GRAVY_PRICE : line.unitPrice;
-    const newPrice = basePrice + (gravy ? GRAVY_PRICE : 0);
-    const newKey = `${line.menuItemId}:${line.size}:${gravy ? "g" : "n"}`;
-
-    setCart((prev) => {
-      const withoutOld = prev.filter((l) => l.key !== line.key);
-      const existingIdx = withoutOld.findIndex((l) => l.key === newKey);
-      if (existingIdx >= 0) {
-        const next = [...withoutOld];
-        next[existingIdx] = {
-          ...next[existingIdx],
-          quantity: next[existingIdx].quantity + line.quantity,
-        };
-        return next;
-      }
-      return [...withoutOld, { ...line, key: newKey, gravy, unitPrice: newPrice }];
-    });
-  }
-
   function buildPayload(): ComposerSubmit {
     return {
       orderType,
-      tableNo: orderType === "dine_in" ? tableNo : null,
-      customerName: orderType === "phone" ? customerName.trim() || null : null,
+      customerName: orderType === "pre_order" ? customerName.trim() || null : null,
       customerPhone:
-        orderType === "phone" ? customerPhone.trim() || null : null,
+        orderType === "pre_order" ? customerPhone.trim() || null : null,
       items: cart.map((l) => ({
-        menuItemId: l.menuItemId,
-        itemName: lineName(l),
-        unitPrice: l.unitPrice,
+        sizeId: l.sizeId,
         quantity: l.quantity,
       })),
     };
@@ -179,19 +131,16 @@ export function OrderComposer({
 
   function resetForm() {
     setCart([]);
-    setTableNo(null);
     setCustomerName("");
     setCustomerPhone("");
     setSaveError(null);
-    if (resetOrderTypeOnSuccess) setOrderType("dine_in");
+    if (resetOrderTypeOnSuccess) setOrderType("walk_in");
   }
 
   async function submit() {
     if (cart.length === 0) return;
     const payload = buildPayload();
 
-    // Optimistic: clear the screen instantly so the next order can start with
-    // zero wait; the caller handles the background save + any failure recovery.
     if (optimistic) {
       resetForm();
       void onSubmit(payload).catch(() => {
@@ -206,7 +155,6 @@ export function OrderComposer({
       await onSubmit(payload);
       resetForm();
     } catch (e) {
-      // Keep the tapped items on screen; let the owner retry.
       setSaveError(
         e instanceof Error ? e.message : "Couldn't save — check connection."
       );
@@ -214,6 +162,13 @@ export function OrderComposer({
       setSaving(false);
     }
   }
+
+  // Client-side validation for pre-order (matches server)
+  const isPreOrderValid =
+    orderType !== "pre_order" ||
+    (customerName.trim() !== "" &&
+      customerPhone.trim() !== "" &&
+      PHONE_REGEX.test(customerPhone.trim()));
 
   return (
     <>
@@ -272,8 +227,7 @@ export function OrderComposer({
             </div>
           )}
 
-          {/* Popular quick-add — the most-ordered items, one tap away with no
-              scrolling or typing. Only on the default (All, not searching) view. */}
+          {/* Popular quick-add */}
           {!q && activeCat === "All" && popularItems.length > 0 && (
             <div className="mb-4">
               <p className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink/40">
@@ -299,7 +253,7 @@ export function OrderComposer({
           </div>
           {visibleItems.length === 0 && (
             <p className="py-10 text-center text-sm text-ink/50">
-              {q ? `No items match “${query.trim()}”.` : "No items in this category."}
+              {q ? `No items match "${query.trim()}".` : "No items in this category."}
             </p>
           )}
         </>
@@ -314,16 +268,13 @@ export function OrderComposer({
         showOrderType={showOrderType}
         orderType={orderType}
         setOrderType={setOrderType}
-        tableCount={tableCount}
-        tableNo={tableNo}
-        setTableNo={setTableNo}
         customerName={customerName}
         setCustomerName={setCustomerName}
         customerPhone={customerPhone}
         setCustomerPhone={setCustomerPhone}
+        isPreOrderValid={isPreOrderValid}
         onQty={changeQty}
         onRemove={removeLine}
-        onToggleGravy={toggleGravy}
         onSubmit={submit}
         saving={saving}
         saveError={saveError}
@@ -337,43 +288,42 @@ function MenuButton({
   onAdd,
 }: {
   item: MenuItem;
-  onAdd: (item: MenuItem, size: Size) => void;
+  onAdd: (item: MenuItem, sizeId: string, sizeLabel: string, price: number) => void;
 }) {
-  const hasHalf = item.halfPrice != null;
+  const hasMult = item.sizes.length > 1;
 
   return (
     <div className="card flex flex-col overflow-hidden">
       <div className="flex-1 px-3 pt-3">
         <p className="text-sm font-semibold leading-tight">{item.name}</p>
       </div>
-      {hasHalf ? (
-        <div className="mt-2 grid grid-cols-2 gap-px bg-black/5">
-          <button
-            onClick={() => onAdd(item, "half")}
-            className="bg-white px-2 py-3 text-center active:bg-brand/5"
-          >
-            <span className="block text-[11px] uppercase text-ink/40">Half</span>
-            <span className="nums text-sm font-bold text-brand">
-              {formatINR(item.halfPrice as number)}
-            </span>
-          </button>
-          <button
-            onClick={() => onAdd(item, "full")}
-            className="bg-white px-2 py-3 text-center active:bg-brand/5"
-          >
-            <span className="block text-[11px] uppercase text-ink/40">Full</span>
-            <span className="nums text-sm font-bold text-brand">
-              {formatINR(item.fullPrice as number)}
-            </span>
-          </button>
+      {hasMult ? (
+        <div className={cn(
+          "mt-2 grid gap-px bg-black/5",
+          item.sizes.length === 2 ? "grid-cols-2" : "grid-cols-1"
+        )}>
+          {item.sizes.map((size) => (
+            <button
+              key={size.id}
+              onClick={() => onAdd(item, size.id, size.label, size.price)}
+              className="bg-white px-2 py-3 text-center active:bg-brand/5"
+            >
+              <span className="block text-[11px] uppercase text-ink/40">
+                {size.label}
+              </span>
+              <span className="nums text-sm font-bold text-brand">
+                {formatINR(size.price)}
+              </span>
+            </button>
+          ))}
         </div>
       ) : (
         <button
-          onClick={() => onAdd(item, "single")}
+          onClick={() => onAdd(item, item.sizes[0].id, item.sizes[0].label, item.sizes[0].price)}
           className="mt-2 bg-white px-3 py-3 text-center active:bg-brand/5"
         >
           <span className="nums text-base font-bold text-brand">
-            {formatINR(item.fullPrice as number)}
+            {formatINR(item.sizes[0].price)}
           </span>
         </button>
       )}
@@ -390,16 +340,13 @@ function ComposerFooter({
   showOrderType,
   orderType,
   setOrderType,
-  tableCount,
-  tableNo,
-  setTableNo,
   customerName,
   setCustomerName,
   customerPhone,
   setCustomerPhone,
+  isPreOrderValid,
   onQty,
   onRemove,
-  onToggleGravy,
   onSubmit,
   saving,
   saveError,
@@ -412,16 +359,13 @@ function ComposerFooter({
   showOrderType: boolean;
   orderType: OrderType;
   setOrderType: (t: OrderType) => void;
-  tableCount: number;
-  tableNo: number | null;
-  setTableNo: (n: number | null) => void;
   customerName: string;
   setCustomerName: (s: string) => void;
   customerPhone: string;
   setCustomerPhone: (s: string) => void;
+  isPreOrderValid: boolean;
   onQty: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
-  onToggleGravy: (line: CartLine) => void;
   onSubmit: () => void;
   saving: boolean;
   saveError: string | null;
@@ -433,60 +377,44 @@ function ComposerFooter({
       <div className="mx-2 rounded-t-2xl border border-black/10 bg-white shadow-pinned">
         {cart.length > 0 && expanded && (
           <div className="max-h-[35vh] divide-y divide-black/5 overflow-y-auto px-3 py-1">
-            {cart.map((line) => {
-              const hasSize = line.size !== "single";
-              return (
-                <div key={line.key} className="flex items-center gap-2 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {lineName(line)}
-                    </p>
-                    <p className="nums text-xs text-ink/50">
-                      {formatINR(line.unitPrice)} each
-                    </p>
-                    {hasSize && (
-                      <button
-                        onClick={() => onToggleGravy(line)}
-                        className={cn(
-                          "mt-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
-                          line.gravy
-                            ? "bg-brand text-white"
-                            : "bg-black/5 text-ink/60"
-                        )}
-                      >
-                        + Gravy ₹10
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => onQty(line.key, -1)}
-                      className="btn-ghost h-8 w-8 !p-0"
-                      aria-label="Decrease"
-                    >
-                      <Minus size={16} />
-                    </button>
-                    <span className="nums w-6 text-center text-sm font-bold">
-                      {line.quantity}
-                    </span>
-                    <button
-                      onClick={() => onQty(line.key, 1)}
-                      className="btn-ghost h-8 w-8 !p-0"
-                      aria-label="Increase"
-                    >
-                      <Plus size={16} />
-                    </button>
-                    <button
-                      onClick={() => onRemove(line.key)}
-                      className="ml-1 text-ink/30 hover:text-money-negative"
-                      aria-label="Remove"
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
+            {cart.map((line) => (
+              <div key={line.key} className="flex items-center gap-2 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">
+                    {lineName(line)}
+                  </p>
+                  <p className="nums text-xs text-ink/50">
+                    {formatINR(line.unitPrice)} each
+                  </p>
                 </div>
-              );
-            })}
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => onQty(line.key, -1)}
+                    className="btn-ghost h-8 w-8 !p-0"
+                    aria-label="Decrease"
+                  >
+                    <Minus size={16} />
+                  </button>
+                  <span className="nums w-6 text-center text-sm font-bold">
+                    {line.quantity}
+                  </span>
+                  <button
+                    onClick={() => onQty(line.key, 1)}
+                    className="btn-ghost h-8 w-8 !p-0"
+                    aria-label="Increase"
+                  >
+                    <Plus size={16} />
+                  </button>
+                  <button
+                    onClick={() => onRemove(line.key)}
+                    className="ml-1 text-ink/30 hover:text-money-negative"
+                    aria-label="Remove"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
@@ -507,7 +435,7 @@ function ComposerFooter({
             <div className="mb-2 flex items-center justify-between">
               {showOrderType ? (
                 <div className="flex rounded-xl bg-black/5 p-0.5 text-sm">
-                  {(["dine_in", "phone"] as OrderType[]).map((t) => (
+                  {(["walk_in", "pre_order"] as OrderType[]).map((t) => (
                     <button
                       key={t}
                       onClick={() => setOrderType(t)}
@@ -516,7 +444,7 @@ function ComposerFooter({
                         orderType === t ? "bg-white shadow-sm" : "text-ink/50"
                       )}
                     >
-                      {t === "dine_in" ? "Dine-in" : "Phone"}
+                      {t === "walk_in" ? "Walk-in" : "Pre-order"}
                     </button>
                   ))}
                 </div>
@@ -534,58 +462,33 @@ function ComposerFooter({
             </div>
           )}
 
-          {/* Table (dine-in) or customer (phone) capture — new order only. */}
-          {showOrderType && orderType === "dine_in" && (
-            <div className="mb-2">
-              {tableCount > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="mr-1 self-center text-xs text-ink/40">
-                    Table
-                  </span>
-                  {Array.from({ length: tableCount }, (_, i) => i + 1).map(
-                    (n) => (
-                      <button
-                        key={n}
-                        onClick={() => setTableNo(tableNo === n ? null : n)}
-                        className={cn(
-                          "nums h-9 min-w-9 rounded-lg px-2 text-sm font-semibold transition",
-                          tableNo === n
-                            ? "bg-brand text-white"
-                            : "bg-black/5 text-ink/60"
-                        )}
-                      >
-                        {n}
-                      </button>
-                    )
-                  )}
-                </div>
-              ) : (
+          {/* Customer (pre-order) capture */}
+          {showOrderType && orderType === "pre_order" && (
+            <div className="mb-2 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Customer name"
+                  className="input !py-2 text-sm"
+                  aria-label="Customer name"
+                />
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="Phone number"
+                  className="input nums !py-2 text-sm"
+                  aria-label="Customer phone number"
+                />
+              </div>
+              {cart.length > 0 && !isPreOrderValid && (
                 <p className="text-xs text-ink/40">
-                  Set your number of tables in More → Tables to assign one.
+                  Enter name and phone for a pre-order.
                 </p>
               )}
-            </div>
-          )}
-
-          {showOrderType && orderType === "phone" && (
-            <div className="mb-2 grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Customer name"
-                className="input !py-2 text-sm"
-                aria-label="Customer name"
-              />
-              <input
-                type="tel"
-                inputMode="tel"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="Phone number"
-                className="input nums !py-2 text-sm"
-                aria-label="Customer phone number"
-              />
             </div>
           )}
 
@@ -600,7 +503,7 @@ function ComposerFooter({
             </div>
             <button
               onClick={onSubmit}
-              disabled={cart.length === 0 || saving}
+              disabled={cart.length === 0 || !isPreOrderValid || saving}
               className="btn-primary min-h-[56px] flex-1 px-6 text-lg"
             >
               {saving ? <Spinner className="text-white" /> : submitLabel}

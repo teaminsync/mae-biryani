@@ -16,6 +16,7 @@ import { CenteredSpinner, ErrorState, EmptyState } from "@/components/ui";
 import { apiGet } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
 import { BRAND } from "@/lib/brand";
+import { EXPENSE_LABELS, type ExpenseTypeValue } from "@/lib/expense-types";
 
 type Dashboard = {
   today: { revenue: number; orderCount: number };
@@ -26,13 +27,6 @@ type Dashboard = {
     expenseBreakdown: { type: string; amount: number }[];
   };
   revenueSeries: { date: string; label: string; revenue: number }[];
-};
-
-const EXPENSE_LABELS: Record<string, string> = {
-  rent: "Rent",
-  salary: "Salaries",
-  capital: "Capital invested",
-  other: "Other",
 };
 
 export default function DashboardPage() {
@@ -146,7 +140,7 @@ export default function DashboardPage() {
             {data.finance.expenseBreakdown.map((e) => (
               <FinanceRow
                 key={e.type}
-                label={EXPENSE_LABELS[e.type] ?? e.type}
+                label={EXPENSE_LABELS[e.type as ExpenseTypeValue] ?? e.type}
                 value={`− ${formatINR(e.amount)}`}
                 accent="negative"
                 indent

@@ -2,10 +2,10 @@
 CREATE TYPE "Role" AS ENUM ('owner', 'staff');
 
 -- CreateEnum
-CREATE TYPE "OrderType" AS ENUM ('dine_in', 'phone');
+CREATE TYPE "OrderType" AS ENUM ('walk_in', 'pre_order');
 
 -- CreateEnum
-CREATE TYPE "ExpenseType" AS ENUM ('rent', 'salary', 'capital', 'other');
+CREATE TYPE "ExpenseType" AS ENUM ('ingredients', 'stall_fee', 'staff', 'transport', 'packaging', 'capital', 'other');
 
 -- CreateTable
 CREATE TABLE "users" (
@@ -24,8 +24,6 @@ CREATE TABLE "menu_items" (
     "id" UUID NOT NULL,
     "name" TEXT NOT NULL,
     "category" TEXT NOT NULL,
-    "half_price" DECIMAL(10,2),
-    "full_price" DECIMAL(10,2) NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -33,10 +31,23 @@ CREATE TABLE "menu_items" (
 );
 
 -- CreateTable
+CREATE TABLE "menu_item_sizes" (
+    "id" UUID NOT NULL,
+    "menu_item_id" UUID NOT NULL,
+    "label" TEXT NOT NULL,
+    "price" DECIMAL(10,2) NOT NULL,
+    "sort_order" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "menu_item_sizes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "orders" (
     "id" UUID NOT NULL,
     "total" DECIMAL(10,2) NOT NULL,
-    "order_type" "OrderType" NOT NULL DEFAULT 'dine_in',
+    "order_type" "OrderType" NOT NULL DEFAULT 'walk_in',
+    "customer_name" TEXT,
+    "customer_phone" TEXT,
     "created_by" UUID NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -49,6 +60,7 @@ CREATE TABLE "order_items" (
     "order_id" UUID NOT NULL,
     "menu_item_id" UUID,
     "item_name" TEXT NOT NULL,
+    "size_label" TEXT NOT NULL,
     "unit_price" DECIMAL(10,2) NOT NULL,
     "quantity" INTEGER NOT NULL,
 
@@ -87,6 +99,12 @@ CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
 CREATE INDEX "menu_items_category_idx" ON "menu_items"("category");
 
 -- CreateIndex
+CREATE INDEX "menu_item_sizes_menu_item_id_idx" ON "menu_item_sizes"("menu_item_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "menu_item_sizes_menu_item_id_label_key" ON "menu_item_sizes"("menu_item_id", "label");
+
+-- CreateIndex
 CREATE INDEX "orders_created_at_idx" ON "orders"("created_at");
 
 -- CreateIndex
@@ -99,6 +117,9 @@ CREATE INDEX "expenses_spent_on_idx" ON "expenses"("spent_on");
 CREATE UNIQUE INDEX "daily_summaries_summary_date_key" ON "daily_summaries"("summary_date");
 
 -- AddForeignKey
+ALTER TABLE "menu_item_sizes" ADD CONSTRAINT "menu_item_sizes_menu_item_id_fkey" FOREIGN KEY ("menu_item_id") REFERENCES "menu_items"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "orders" ADD CONSTRAINT "orders_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -109,3 +130,4 @@ ALTER TABLE "order_items" ADD CONSTRAINT "order_items_menu_item_id_fkey" FOREIGN
 
 -- AddForeignKey
 ALTER TABLE "expenses" ADD CONSTRAINT "expenses_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ 

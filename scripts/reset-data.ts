@@ -1,6 +1,6 @@
 /**
  * One-off: wipe transactional data (orders, expenses, daily summaries) so the
- * business starts clean at go-live. KEEPS users, menu items, and settings.
+ * business starts clean at go-live. KEEPS users and menu items.
  *
  * Guarded — you must pass CONFIRM_RESET=yes. Run against the target DB via
  * DATABASE_URL, e.g.:
@@ -26,7 +26,7 @@ async function main() {
     `Deleted → ${items.count} order items, ${orders.count} orders, ` +
       `${expenses.count} expenses, ${summaries.count} daily summaries.`
   );
-  console.log("Kept → users, menu items, settings.");
+  console.log("Kept → users, menu items.");
 }
 
 main()

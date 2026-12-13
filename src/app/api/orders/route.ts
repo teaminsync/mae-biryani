@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/api-auth";
 import { createOrderSchema } from "@/lib/validators";
 import { serializeOrder } from "@/lib/serialize";
 import { dayBounds, toNum } from "@/lib/utils";
+import { createOrder } from "@/lib/orders";
+import { toErrorResponse } from "@/lib/api-errors";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +29,7 @@ export async function GET(_req: NextRequest) {
   return NextResponse.json({ orders: serialized, dailyTotal });
 }
 
-// POST /api/orders  — create an order. Total is recomputed server-side.
+// POST /api/orders  — create an order. Total is computed server-side from DB prices.
 export async function POST(req: NextRequest) {
   const auth = await requireUser();
   if (auth instanceof NextResponse) return auth;
@@ -41,33 +43,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { items, orderType, tableNo, customerName, customerPhone } =
-    parsed.data;
-  const total = items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
-
-  const order = await prisma.order.create({
-    data: {
-      total,
-      orderType,
-      // Table only for dine-in; customer only for phone.
-      tableNo: orderType === "dine_in" ? tableNo ?? null : null,
-      customerName: orderType === "phone" ? customerName ?? null : null,
-      customerPhone: orderType === "phone" ? customerPhone ?? null : null,
-      createdBy: auth.user.id,
-      items: {
-        create: items.map((it) => ({
-          menuItemId: it.menuItemId ?? null,
-          itemName: it.itemName,
-          unitPrice: it.unitPrice,
-          quantity: it.quantity,
-        })),
-      },
-    },
-    include: { items: true },
-  });
-
-  return NextResponse.json(
-    { order: { id: order.id, total: toNum(order.total) } },
-    { status: 201 }
-  );
+  try {
+    const order = await createOrder(parsed.data, auth.user.id);
+    return NextResponse.json(
+      { order: { id: order.id, total: toNum(order.total) } },
+      { status: 201 }
+    );
+  } catch (e) {
+    return toErrorResponse(e);
+  }
 }

@@ -6,7 +6,7 @@ import { format } from "date-fns";
 import {
   ReceiptText,
   Phone,
-  Utensils,
+  Store,
   ChevronRight,
   Plus,
 } from "lucide-react";
@@ -18,14 +18,14 @@ import { formatINR } from "@/lib/utils";
 type OrderItem = {
   id: string;
   itemName: string;
+  sizeLabel: string;
   unitPrice: number;
   quantity: number;
 };
 type Order = {
   id: string;
   total: number;
-  orderType: "dine_in" | "phone";
-  tableNo: number | null;
+  orderType: "walk_in" | "pre_order";
   customerName: string | null;
   customerPhone: string | null;
   createdAt: string;
@@ -79,18 +79,14 @@ export default function OrdersPage() {
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-bold text-brand">
                     {data.orders.length - idx}
                   </span>
-                  {order.orderType === "phone" ? (
+                  {order.orderType === "pre_order" ? (
                     <span className="flex items-center gap-1 rounded-full bg-black/5 px-2 py-0.5 text-xs font-semibold text-ink/60">
                       <Phone size={12} />
-                      {order.customerName || "Phone"}
-                    </span>
-                  ) : order.tableNo != null ? (
-                    <span className="flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">
-                      <Utensils size={12} /> Table {order.tableNo}
+                      {order.customerName || "Pre-order"}
                     </span>
                   ) : (
                     <span className="flex items-center gap-1 text-xs font-medium text-ink/50">
-                      <Utensils size={13} /> Dine-in
+                      <Store size={13} /> Walk-in
                     </span>
                   )}
                   <span className="text-xs text-ink/40">
@@ -111,7 +107,8 @@ export default function OrdersPage() {
                       <span className="nums font-medium text-ink">
                         {it.quantity}×
                       </span>{" "}
-                      {it.itemName}
+                      {it.itemName}{" "}
+                      <span className="text-ink/40">({it.sizeLabel})</span>
                     </span>
                     <span className="nums text-ink/50">
                       {formatINR(it.unitPrice * it.quantity)}

@@ -22,32 +22,27 @@ export default function OrderPage() {
 
   // Actually send the order. Throws on failure.
   async function persist(payload: ComposerSubmit) {
-    await apiSend<unknown>(
-      "/api/orders",
-      "POST",
-      {
-        orderType: payload.orderType,
-        tableNo: payload.tableNo,
-        customerName: payload.customerName,
-        customerPhone: payload.customerPhone,
-        items: payload.items,
-      }
-    );
+    await apiSend<unknown>("/api/orders", "POST", {
+      orderType: payload.orderType,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      items: payload.items,
+    });
 
     // Refresh the orders list cache so it's up to date when next opened.
     qc.invalidateQueries({ queryKey: ["orders", "today"] });
   }
 
-  // Called by the composer the instant Save is tapped (cart already cleared).
   async function saveOrder(payload: ComposerSubmit) {
     toast.success("Order saved"); // instant — the rush never waits on the network
     try {
       await persist(payload);
-    } catch {
+    } catch (e) {
       try {
         await persist(payload); // one silent retry for a transient blip
       } catch {
-        toast.error("An order didn't save — tap Retry");
+        const errorMsg = e instanceof Error ? e.message : "An order didn't save — tap Retry";
+        toast.error(errorMsg);
         setFailed((f) => [...f, payload]);
       }
     }
@@ -101,6 +96,12 @@ export default function OrderPage() {
             className="rounded-lg bg-white px-3 py-1 text-xs font-bold text-money-negative"
           >
             {retrying ? <Spinner className="h-4 w-4" /> : "Retry"}
+          </button>
+          <button
+            onClick={() => setFailed([])}
+            className="rounded-lg border border-white/30 px-3 py-1 text-xs font-bold text-white"
+          >
+            Discard
           </button>
         </div>
       )}

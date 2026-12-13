@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Pencil, X } from "lucide-react";
+import { Plus, Pencil, X, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import {
   CenteredSpinner,
@@ -15,21 +15,25 @@ import { apiGet, apiSend } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
 import type { MenuItem } from "@/lib/types";
 
+type SizeRow = {
+  id?: string;
+  label: string;
+  price: string;
+};
+
 type Draft = {
   id?: string;
   name: string;
   category: string;
-  halfPrice: string;
-  fullPrice: string;
   isActive: boolean;
+  sizes: SizeRow[];
 };
 
 const EMPTY_DRAFT: Draft = {
   name: "",
   category: "",
-  halfPrice: "",
-  fullPrice: "",
   isActive: true,
+  sizes: [],
 };
 
 export default function MenuPage() {
@@ -116,14 +120,12 @@ export default function MenuPage() {
                       !item.isActive && "opacity-60"
                     )}
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">
                         {item.name}
                       </p>
-                      <p className="nums text-xs text-ink/50">
-                        {item.halfPrice != null &&
-                          `Half ${formatINR(item.halfPrice)} · `}
-                        Full {formatINR(item.fullPrice ?? 0)}
+                      <p className="text-xs text-ink/50">
+                        {item.sizes.map((s) => `${s.label} ${formatINR(s.price)}`).join(" · ")}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -144,12 +146,12 @@ export default function MenuPage() {
                             id: item.id,
                             name: item.name,
                             category: item.category,
-                            halfPrice:
-                              item.halfPrice != null
-                                ? String(item.halfPrice)
-                                : "",
-                            fullPrice: String(item.fullPrice ?? ""),
                             isActive: item.isActive,
+                            sizes: item.sizes.map((s) => ({
+                              id: s.id,
+                              label: s.label,
+                              price: String(s.price),
+                            })),
                           })
                         }
                         className="text-ink/40 hover:text-brand"
@@ -197,20 +199,64 @@ function MenuEditor({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  function addSize() {
+    setForm({ ...form, sizes: [...form.sizes, { label: "", price: "" }] });
+  }
+
+  function removeSize(idx: number) {
+    setForm({ ...form, sizes: form.sizes.filter((_, i) => i !== idx) });
+  }
+
+  function updateSize(idx: number, field: "label" | "price", value: string) {
+    const updated = [...form.sizes];
+    updated[idx] = { ...updated[idx], [field]: value };
+    setForm({ ...form, sizes: updated });
+  }
+
+  function addStandardSizes() {
+    setForm({
+      ...form,
+      sizes: [
+        { label: "500 ml", price: "" },
+        { label: "750 ml", price: "" },
+        { label: "1000 ml", price: "" },
+      ],
+    });
+  }
+
   async function save() {
-    const full = Number(form.fullPrice);
-    if (!form.name.trim() || !form.category.trim() || !full || full <= 0) {
-      setErr("Name, category, and a full price are required.");
+    if (!form.name.trim() || !form.category.trim()) {
+      setErr("Name and category are required.");
       return;
     }
+    if (form.sizes.length === 0) {
+      setErr("At least one size is required.");
+      return;
+    }
+    for (const s of form.sizes) {
+      if (!s.label.trim() || !s.price || Number(s.price) <= 0) {
+        setErr("Each size needs a label and a price greater than zero.");
+        return;
+      }
+    }
+    // Check unique labels
+    const labels = form.sizes.map((s) => s.label.trim().toLowerCase());
+    if (new Set(labels).size !== labels.length) {
+      setErr("Size labels must be unique.");
+      return;
+    }
+
     setSaving(true);
     setErr(null);
     const payload = {
       name: form.name.trim(),
       category: form.category.trim(),
-      halfPrice: form.halfPrice === "" ? null : Number(form.halfPrice),
-      fullPrice: full,
       isActive: form.isActive,
+      sizes: form.sizes.map((s) => ({
+        ...(s.id ? { id: s.id } : {}),
+        label: s.label.trim(),
+        price: Number(s.price),
+      })),
     };
     try {
       if (form.id) {
@@ -230,7 +276,7 @@ function MenuEditor({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="w-full max-w-md rounded-t-2xl bg-white p-5 sm:rounded-2xl">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold">
             {form.id ? "Edit item" : "Add item"}
@@ -263,33 +309,59 @@ function MenuEditor({
               ))}
             </datalist>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Half price (₹)</label>
-              <input
-                className="input nums"
-                type="number"
-                inputMode="decimal"
-                value={form.halfPrice}
-                onChange={(e) =>
-                  setForm({ ...form, halfPrice: e.target.value })
-                }
-                placeholder="—"
-              />
+
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="label !mb-0">Sizes</label>
+              <button
+                type="button"
+                onClick={addSize}
+                className="text-xs font-medium text-brand"
+              >
+                <Plus size={14} className="inline" /> Add size
+              </button>
             </div>
-            <div>
-              <label className="label">Full price (₹)</label>
-              <input
-                className="input nums"
-                type="number"
-                inputMode="decimal"
-                value={form.fullPrice}
-                onChange={(e) =>
-                  setForm({ ...form, fullPrice: e.target.value })
-                }
-              />
-            </div>
+
+            {form.sizes.length === 0 ? (
+              <button
+                type="button"
+                onClick={addStandardSizes}
+                className="w-full rounded-lg border border-black/10 bg-black/[0.02] px-3 py-2 text-sm text-ink/60 hover:bg-black/5"
+              >
+                Add standard sizes (500 / 750 / 1000 ml)
+              </button>
+            ) : (
+              <div className="space-y-2">
+                {form.sizes.map((size, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      className="input flex-1 text-sm"
+                      placeholder="Label (e.g. 500 ml)"
+                      value={size.label}
+                      onChange={(e) => updateSize(idx, "label", e.target.value)}
+                    />
+                    <input
+                      className="input nums w-24 text-sm"
+                      type="number"
+                      inputMode="decimal"
+                      placeholder="Price"
+                      value={size.price}
+                      onChange={(e) => updateSize(idx, "price", e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeSize(idx)}
+                      className="text-ink/30 hover:text-money-negative"
+                      aria-label="Remove size"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"

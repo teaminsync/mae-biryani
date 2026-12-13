@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireOwner } from "@/lib/api-auth";
 import { menuItemUpdateSchema } from "@/lib/validators";
-import { toNum } from "@/lib/utils";
+import { serializeMenuItem } from "@/lib/serialize";
+import { toErrorResponse } from "@/lib/api-errors";
 
 export const dynamic = "force-dynamic";
 
@@ -24,42 +25,83 @@ export async function PATCH(
   }
 
   try {
-    const item = await prisma.menuItem.update({
-      where: { id: params.id },
-      data: {
-        ...(parsed.data.name !== undefined && { name: parsed.data.name }),
-        ...(parsed.data.category !== undefined && {
-          category: parsed.data.category,
-        }),
-        ...(parsed.data.halfPrice !== undefined && {
-          halfPrice: parsed.data.halfPrice,
-        }),
-        ...(parsed.data.fullPrice !== undefined && {
-          fullPrice: parsed.data.fullPrice,
-        }),
-        ...(parsed.data.isActive !== undefined && {
-          isActive: parsed.data.isActive,
-        }),
-      },
+    const item = await prisma.$transaction(async (tx) => {
+      // Update the menu item itself
+      const updateData: {
+        name?: string;
+        category?: string;
+        isActive?: boolean;
+      } = {};
+      if (parsed.data.name !== undefined) updateData.name = parsed.data.name;
+      if (parsed.data.category !== undefined)
+        updateData.category = parsed.data.category;
+      if (parsed.data.isActive !== undefined)
+        updateData.isActive = parsed.data.isActive;
+
+      await tx.menuItem.update({
+        where: { id: params.id },
+        data: updateData,
+      });
+
+      // If sizes are provided, replace-set them
+      if (parsed.data.sizes !== undefined) {
+        const existing = await tx.menuItemSize.findMany({
+          where: { menuItemId: params.id },
+          select: { id: true },
+        });
+        const existingIds = new Set(existing.map((s) => s.id));
+        const incomingIds = new Set(
+          parsed.data.sizes.map((s) => s.id).filter((id): id is string => !!id)
+        );
+
+        // Delete sizes not in the incoming payload
+        const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
+        if (toDelete.length > 0) {
+          await tx.menuItemSize.deleteMany({
+            where: { id: { in: toDelete } },
+          });
+        }
+
+        // Update or create each size
+        for (let i = 0; i < parsed.data.sizes.length; i++) {
+          const s = parsed.data.sizes[i];
+          if (s.id && existingIds.has(s.id)) {
+            // Update
+            await tx.menuItemSize.update({
+              where: { id: s.id },
+              data: {
+                label: s.label,
+                price: s.price,
+                sortOrder: i,
+              },
+            });
+          } else {
+            // Create
+            await tx.menuItemSize.create({
+              data: {
+                menuItemId: params.id,
+                label: s.label,
+                price: s.price,
+                sortOrder: i,
+              },
+            });
+          }
+        }
+      }
+
+      return tx.menuItem.findUniqueOrThrow({
+        where: { id: params.id },
+        include: { sizes: true },
+      });
     });
 
-    return NextResponse.json({
-      item: {
-        id: item.id,
-        name: item.name,
-        category: item.category,
-        halfPrice: item.halfPrice == null ? null : toNum(item.halfPrice),
-        fullPrice: toNum(item.fullPrice),
-        isActive: item.isActive,
-      },
-    });
-  } catch {
-    return NextResponse.json({ error: "Menu item not found" }, { status: 404 });
+    return NextResponse.json({ item: serializeMenuItem(item) });
+  } catch (e) {
+    return toErrorResponse(e);
   }
 }
 
 // DELETE /api/menu/:id  — soft-delete by deactivating (owner only).
-// (Hard delete is avoided so historical order_items keep their FK.)
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } }
@@ -73,7 +115,7 @@ export async function DELETE(
       data: { isActive: false },
     });
     return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ error: "Menu item not found" }, { status: 404 });
+  } catch (e) {
+    return toErrorResponse(e);
   }
 }

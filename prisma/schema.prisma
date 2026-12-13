@@ -16,13 +16,16 @@ enum Role {
 }
 
 enum OrderType {
-  dine_in
-  phone
+  walk_in
+  pre_order
 }
 
 enum ExpenseType {
-  rent
-  salary
+  ingredients
+  stall_fee
+  staff
+  transport
+  packaging
   capital
   other
 }
@@ -31,7 +34,6 @@ model User {
   id        String   @id @default(uuid()) @db.Uuid
   email     String   @unique
   name      String
-  // bcrypt hash — never returned to the client.
   password  String
   role      Role     @default(staff)
   createdAt DateTime @default(now()) @map("created_at")
@@ -43,34 +45,41 @@ model User {
 }
 
 model MenuItem {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  category  String
-  // Half price is nullable (soups are full-only, some items are single-price).
-  halfPrice Decimal? @map("half_price") @db.Decimal(10, 2)
-  fullPrice Decimal  @map("full_price") @db.Decimal(10, 2)
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  category   String
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
 
-  // Future: add `imageUrl String? @map("image_url")` for photo buttons.
-
+  sizes      MenuItemSize[]
   orderItems OrderItem[]
 
   @@index([category])
   @@map("menu_items")
 }
 
+model MenuItemSize {
+  id         String   @id @default(uuid()) @db.Uuid
+  menuItemId String   @map("menu_item_id") @db.Uuid
+  label      String
+  price      Decimal  @db.Decimal(10, 2)
+  sortOrder  Int      @default(0) @map("sort_order")
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, label])
+  @@index([menuItemId])
+  @@map("menu_item_sizes")
+}
+
 model Order {
-  id        String    @id @default(uuid()) @db.Uuid
-  total     Decimal   @db.Decimal(10, 2)
-  orderType OrderType @default(dine_in) @map("order_type")
-  // Dine-in: which table the order is served at (null for phone / untracked).
-  tableNo   Int?      @map("table_no")
-  // Phone: who placed the order (null for dine-in).
-  customerName  String? @map("customer_name")
-  customerPhone String? @map("customer_phone")
-  createdBy String    @map("created_by") @db.Uuid
-  createdAt DateTime  @default(now()) @map("created_at")
+  id            String    @id @default(uuid()) @db.Uuid
+  total         Decimal   @db.Decimal(10, 2)
+  orderType     OrderType @default(walk_in) @map("order_type")
+  customerName  String?   @map("customer_name")
+  customerPhone String?   @map("customer_phone")
+  createdBy     String    @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
 
   createdByUser User        @relation(fields: [createdBy], references: [id])
   items         OrderItem[]
@@ -83,9 +92,8 @@ model OrderItem {
   id         String  @id @default(uuid()) @db.Uuid
   orderId    String  @map("order_id") @db.Uuid
   menuItemId String? @map("menu_item_id") @db.Uuid
-  // Snapshots so historical orders stay correct if a menu item changes/price
-  // updates later.
   itemName   String  @map("item_name")
+  sizeLabel  String  @map("size_label")
   unitPrice  Decimal @map("unit_price") @db.Decimal(10, 2)
   quantity   Int
 
@@ -109,15 +117,6 @@ model Expense {
 
   @@index([spentOn])
   @@map("expenses")
-}
-
-// Simple key/value store for owner-editable settings (e.g. table_count).
-model Setting {
-  key       String   @id
-  value     String
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@map("settings")
 }
 
 model DailySummary {

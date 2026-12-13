@@ -3,26 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ArrowLeft, Phone, Trash2, Utensils, X } from "lucide-react";
+import { ArrowLeft, Phone, Trash2, Store, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { OrderComposer, type ComposerSubmit } from "@/components/OrderComposer";
 import { useToast } from "@/components/ToastProvider";
 import { CenteredSpinner, ErrorState, Spinner } from "@/components/ui";
 import { apiGet, apiSend } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
+import { PHONE_REGEX } from "@/lib/validators";
 import { useState } from "react";
 
 type OrderItem = {
   id: string;
   itemName: string;
+  sizeLabel: string;
   unitPrice: number;
   quantity: number;
 };
 type Order = {
   id: string;
   total: number;
-  orderType: "dine_in" | "phone";
-  tableNo: number | null;
+  orderType: "walk_in" | "pre_order";
   customerName: string | null;
   customerPhone: string | null;
   createdAt: string;
@@ -44,12 +45,6 @@ export default function OrderDetailPage({
     queryFn: () => apiGet<{ order: Order }>(`/api/orders/${id}`),
   });
 
-  const settingsQuery = useQuery({
-    queryKey: ["settings"],
-    queryFn: () => apiGet<{ tableCount: number }>("/api/settings"),
-  });
-  const tableCount = settingsQuery.data?.tableCount ?? 0;
-
   const order = data?.order;
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -58,6 +53,11 @@ export default function OrderDetailPage({
   const [deleting, setDeleting] = useState(false);
   const [confirmingItemId, setConfirmingItemId] = useState<string | null>(null);
   const [removingItemId, setRemovingItemId] = useState<string | null>(null);
+
+  // Pre-order editor local state
+  const [editingPreOrder, setEditingPreOrder] = useState(false);
+  const [pendingName, setPendingName] = useState("");
+  const [pendingPhone, setPendingPhone] = useState("");
 
   async function removeItem(itemId: string) {
     setRemovingItemId(itemId);
@@ -80,7 +80,6 @@ export default function OrderDetailPage({
     setDeleting(true);
     try {
       await apiSend(`/api/orders/${id}`, "DELETE");
-      // Drop this order from any cached lists, then leave the detail screen.
       qc.removeQueries({ queryKey: ["order", id] });
       await qc.invalidateQueries({ queryKey: ["orders", "today"] });
       toast.success("Order deleted");
@@ -102,9 +101,8 @@ export default function OrderDetailPage({
         qc.invalidateQueries({ queryKey: ["orders", "today"] }),
       ]);
       toast.success("Order updated");
+      setEditingPreOrder(false);
     } catch (e) {
-      // Show a friendly message instead of an unhandled rejection, and
-      // resync from the server (e.g. if the order was deleted elsewhere).
       setActionError(
         e instanceof Error ? e.message : "Couldn't update the order."
       );
@@ -114,10 +112,44 @@ export default function OrderDetailPage({
     }
   }
 
-  function setType(orderType: Order["orderType"]) {
-    if (!order || order.orderType === orderType) return;
-    return patchOrder({ orderType });
+  function cancelPreOrderEdit() {
+    setEditingPreOrder(false);
+    setPendingName("");
+    setPendingPhone("");
   }
+
+  function handleTypeClick(newType: Order["orderType"]) {
+    if (!order || saving) return;
+
+    if (newType === "walk_in") {
+      if (editingPreOrder) {
+        cancelPreOrderEdit();
+        return;
+      }
+      if (order.orderType === "walk_in") return;
+      patchOrder({ orderType: "walk_in" });
+      return;
+    }
+
+    // newType === "pre_order"
+    if (order.orderType === "pre_order" || editingPreOrder) return;
+    setEditingPreOrder(true);
+    setPendingName(order.customerName ?? "");
+    setPendingPhone(order.customerPhone ?? "");
+  }
+
+  function handleSavePreOrder() {
+    patchOrder({
+      orderType: "pre_order",
+      customerName: pendingName.trim() || null,
+      customerPhone: pendingPhone.trim() || null,
+    });
+  }
+
+  const preOrderValid =
+    pendingName.trim() !== "" &&
+    pendingPhone.trim() !== "" &&
+    PHONE_REGEX.test(pendingPhone.trim());
 
   async function appendItems(payload: ComposerSubmit) {
     await apiSend(`/api/orders/${id}/items`, "POST", { items: payload.items });
@@ -148,23 +180,22 @@ export default function OrderDetailPage({
         <ErrorState message="Couldn't load this order." onRetry={() => refetch()} />
       ) : (
         <>
-          {/* Current order */}
           <div className="card mb-3 p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1 rounded-lg bg-black/5 p-0.5">
                 <TypeOption
-                  active={order.orderType === "dine_in"}
+                  active={order.orderType === "walk_in" && !editingPreOrder}
                   disabled={saving}
-                  onClick={() => setType("dine_in")}
-                  icon={<Utensils size={13} />}
-                  label="Dine-in"
+                  onClick={() => handleTypeClick("walk_in")}
+                  icon={<Store size={13} />}
+                  label="Walk-in"
                 />
                 <TypeOption
-                  active={order.orderType === "phone"}
+                  active={order.orderType === "pre_order" || editingPreOrder}
                   disabled={saving}
-                  onClick={() => setType("phone")}
+                  onClick={() => handleTypeClick("pre_order")}
                   icon={<Phone size={13} />}
-                  label="Phone"
+                  label="Pre-order"
                 />
                 {saving && <Spinner className="mx-1 h-4 w-4 text-ink/40" />}
               </div>
@@ -173,15 +204,50 @@ export default function OrderDetailPage({
               </span>
             </div>
 
-            {/* Table (dine-in) or customer (phone) */}
-            {order.orderType === "dine_in" ? (
-              <TableEditor
-                tableCount={tableCount}
-                tableNo={order.tableNo}
-                disabled={saving}
-                onPick={(n) => patchOrder({ tableNo: n })}
-              />
-            ) : (
+            {editingPreOrder ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    className="input !py-2 text-sm"
+                    value={pendingName}
+                    onChange={(e) => setPendingName(e.target.value)}
+                    placeholder="Customer name"
+                    aria-label="Customer name"
+                  />
+                  <input
+                    className="input nums !py-2 text-sm"
+                    value={pendingPhone}
+                    onChange={(e) => setPendingPhone(e.target.value)}
+                    placeholder="Phone number"
+                    inputMode="tel"
+                    aria-label="Customer phone number"
+                  />
+                </div>
+                {!preOrderValid && (
+                  <p className="text-xs text-ink/40">
+                    Enter name and phone for a pre-order.
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={cancelPreOrderEdit}
+                    disabled={saving}
+                    className="btn-ghost flex-1 py-1.5 text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSavePreOrder}
+                    disabled={saving || !preOrderValid}
+                    className="btn-ghost flex-1 py-1.5 text-xs"
+                  >
+                    {saving ? <Spinner className="h-4 w-4" /> : "Save"}
+                  </button>
+                </div>
+              </div>
+            ) : order.orderType === "pre_order" ? (
               <CustomerEditor
                 key={order.id}
                 name={order.customerName ?? ""}
@@ -194,7 +260,7 @@ export default function OrderDetailPage({
                   })
                 }
               />
-            )}
+            ) : null}
 
             {actionError && (
               <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-money-negative/20 bg-money-negative/5 px-3 py-2">
@@ -220,13 +286,12 @@ export default function OrderDetailPage({
                     <span className="nums font-medium text-ink">
                       {it.quantity}×
                     </span>{" "}
-                    {it.itemName}
+                    {it.itemName}{" "}
+                    <span className="text-ink/40">({it.sizeLabel})</span>
                   </span>
                   <span className="nums shrink-0 text-ink/50">
                     {formatINR(it.unitPrice * it.quantity)}
                   </span>
-                  {/* Remove a single item (e.g. a cancelled dish). Hidden on the
-                      last item — deleting the whole order is the action there. */}
                   {order.items.length > 1 &&
                     (confirmingItemId === it.id ? (
                       <span className="flex shrink-0 items-center gap-1">
@@ -267,7 +332,6 @@ export default function OrderDetailPage({
               </span>
             </div>
 
-            {/* Delete / cancel this order — two-step confirm to avoid slips. */}
             {confirmingDelete ? (
               <div className="mt-2 flex items-center gap-2 rounded-xl border border-money-negative/20 bg-money-negative/5 px-3 py-2">
                 <span className="flex-1 text-xs font-medium text-money-negative">
@@ -302,7 +366,6 @@ export default function OrderDetailPage({
             Add follow-up items
           </p>
 
-          {/* Reuse the tap-to-order grid; appends to this order. */}
           <OrderComposer
             submitLabel="Add to order"
             onSubmit={appendItems}
@@ -342,44 +405,6 @@ function TypeOption({
   );
 }
 
-function TableEditor({
-  tableCount,
-  tableNo,
-  disabled,
-  onPick,
-}: {
-  tableCount: number;
-  tableNo: number | null;
-  disabled: boolean;
-  onPick: (n: number | null) => void;
-}) {
-  if (tableCount <= 0) {
-    return (
-      <p className="text-xs text-ink/40">
-        Set your number of tables in More → Tables to assign one.
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-xs text-ink/40">Table</span>
-      {Array.from({ length: tableCount }, (_, i) => i + 1).map((n) => (
-        <button
-          key={n}
-          disabled={disabled}
-          onClick={() => onPick(tableNo === n ? null : n)}
-          className={cn(
-            "nums h-9 min-w-9 rounded-lg px-2 text-sm font-semibold transition disabled:opacity-50",
-            tableNo === n ? "bg-brand text-white" : "bg-black/5 text-ink/60"
-          )}
-        >
-          {n}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function CustomerEditor({
   name,
   phone,
@@ -394,6 +419,8 @@ function CustomerEditor({
   const [n, setN] = useState(name);
   const [p, setP] = useState(phone);
   const dirty = n !== name || p !== phone;
+
+  const valid = n.trim() !== "" && p.trim() !== "" && PHONE_REGEX.test(p.trim());
 
   return (
     <div className="space-y-2">
@@ -414,10 +441,15 @@ function CustomerEditor({
           aria-label="Customer phone number"
         />
       </div>
+      {dirty && !valid && (
+        <p className="text-xs text-ink/40">
+          Enter name and phone for a pre-order.
+        </p>
+      )}
       {dirty && (
         <button
           onClick={() => onSave(n, p)}
-          disabled={saving}
+          disabled={saving || !valid}
           className="btn-ghost w-full py-1.5 text-xs"
         >
           {saving ? <Spinner className="h-4 w-4" /> : "Save customer details"}
