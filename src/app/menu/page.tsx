@@ -198,6 +198,8 @@ function MenuEditor({
   const [form, setForm] = useState<Draft>(draft);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   function addSize() {
     setForm({ ...form, sizes: [...form.sizes, { label: "", price: "" }] });
@@ -271,6 +273,31 @@ function MenuEditor({
       setErr(e instanceof Error ? e.message : "Couldn't save.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteItem() {
+    if (!form.id) return;
+
+    setDeleting(true);
+    try {
+      const res = await apiSend<{ ok: boolean; orderLinesKept: number }>(
+        `/api/menu/${form.id}`,
+        "DELETE"
+      );
+      if (res.orderLinesKept > 0) {
+        toast.success(
+          `Item deleted. ${res.orderLinesKept} past order line${res.orderLinesKept > 1 ? "s" : ""} kept its name and price.`
+        );
+      } else {
+        toast.success("Item deleted");
+      }
+      onSaved();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't delete.");
+    } finally {
+      setDeleting(false);
+      setConfirmingDelete(false);
     }
   }
 
@@ -388,6 +415,42 @@ function MenuEditor({
               {saving ? <Spinner className="text-white" /> : "Save"}
             </button>
           </div>
+
+          {form.id && (
+            <div className="mt-4 border-t border-black/10 pt-4">
+              {!confirmingDelete ? (
+                <button
+                  onClick={() => setConfirmingDelete(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-money-negative/30 py-2 text-sm font-medium text-money-negative hover:bg-money-negative/5"
+                >
+                  <Trash2 size={16} /> Delete item
+                </button>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-sm text-ink/60">
+                    Delete &quot;{form.name}&quot; permanently? Past orders keep its name and
+                    price. To take it off the order screen for now, use Hide instead.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setConfirmingDelete(false)}
+                      className="btn-ghost flex-1 py-2 text-sm"
+                      disabled={deleting}
+                    >
+                      Keep
+                    </button>
+                    <button
+                      onClick={deleteItem}
+                      className="flex-1 rounded-lg bg-money-negative py-2 text-sm font-semibold text-white"
+                      disabled={deleting}
+                    >
+                      {deleting ? <Spinner className="text-white" /> : "Delete"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

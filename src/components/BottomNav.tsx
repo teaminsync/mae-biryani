@@ -42,7 +42,8 @@ const TABS: Tab[] = [
     match: (p) =>
       p.startsWith("/more") ||
       p.startsWith("/menu") ||
-      p.startsWith("/expenses"),
+      p.startsWith("/expenses") ||
+      p.startsWith("/events"),
   },
 ];
 

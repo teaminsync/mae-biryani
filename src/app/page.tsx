@@ -71,6 +71,7 @@ export default function OrderPage() {
     <AppShell
       title="New Order"
       footerSpace
+      showNoEventHint
       right={
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}

@@ -30,6 +30,12 @@ enum ExpenseType {
   other
 }
 
+enum EventStatus {
+  planned
+  active
+  closed
+}
+
 model User {
   id        String   @id @default(uuid()) @db.Uuid
   email     String   @unique
@@ -72,19 +78,40 @@ model MenuItemSize {
   @@map("menu_item_sizes")
 }
 
+model Event {
+  id        String      @id @default(uuid()) @db.Uuid
+  name      String
+  location  String
+  startDate DateTime    @map("start_date") @db.Date
+  endDate   DateTime?   @map("end_date") @db.Date
+  notes     String      @default("")
+  status    EventStatus @default(planned)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  orders   Order[]
+  expenses Expense[]
+
+  @@index([status])
+  @@index([startDate])
+  @@map("events")
+}
+
 model Order {
   id            String    @id @default(uuid()) @db.Uuid
   total         Decimal   @db.Decimal(10, 2)
   orderType     OrderType @default(walk_in) @map("order_type")
   customerName  String?   @map("customer_name")
   customerPhone String?   @map("customer_phone")
+  eventId       String?   @map("event_id") @db.Uuid
   createdBy     String    @map("created_by") @db.Uuid
   createdAt     DateTime  @default(now()) @map("created_at")
 
   createdByUser User        @relation(fields: [createdBy], references: [id])
+  event         Event?      @relation(fields: [eventId], references: [id], onDelete: Restrict)
   items         OrderItem[]
 
   @@index([createdAt])
+  @@index([eventId])
   @@map("orders")
 }
 
@@ -110,12 +137,15 @@ model Expense {
   amount    Decimal     @db.Decimal(10, 2)
   note      String      @default("")
   spentOn   DateTime    @map("spent_on") @db.Date
+  eventId   String?     @map("event_id") @db.Uuid
   createdBy String      @map("created_by") @db.Uuid
   createdAt DateTime    @default(now()) @map("created_at")
 
-  createdByUser User @relation(fields: [createdBy], references: [id])
+  createdByUser User   @relation(fields: [createdBy], references: [id])
+  event         Event? @relation(fields: [eventId], references: [id], onDelete: Restrict)
 
   @@index([spentOn])
+  @@index([eventId])
   @@map("expenses")
 }
 

@@ -101,7 +101,8 @@ export async function PATCH(
   }
 }
 
-// DELETE /api/menu/:id  — soft-delete by deactivating (owner only).
+// DELETE /api/menu/:id  — hard delete a menu item (owner only).
+// Order lines keep the item_name and unit_price; menu_item_id becomes NULL.
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } }
@@ -110,11 +111,19 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth;
 
   try {
-    await prisma.menuItem.update({
-      where: { id: params.id },
-      data: { isActive: false },
+    const result = await prisma.$transaction(async (tx) => {
+      // Count order_items referencing this menu item
+      const count = await tx.orderItem.count({
+        where: { menuItemId: params.id },
+      });
+
+      // Delete the menu item (sizes cascade, order_items.menu_item_id becomes NULL via FK)
+      await tx.menuItem.delete({ where: { id: params.id } });
+
+      return { orderLinesKept: count };
     });
-    return NextResponse.json({ ok: true });
+
+    return NextResponse.json({ ok: true, orderLinesKept: result.orderLinesKept });
   } catch (e) {
     return toErrorResponse(e);
   }

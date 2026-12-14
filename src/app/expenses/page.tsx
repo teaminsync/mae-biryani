@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Trash2, Wallet } from "lucide-react";
+import { Trash2, Wallet, CalendarDays } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import {
   CenteredSpinner,
@@ -13,9 +13,10 @@ import {
 } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
 import { apiGet, apiSend } from "@/lib/fetcher";
-import { formatINR, cn } from "@/lib/utils";
+import { formatINR, cn, todayLocal } from "@/lib/utils";
 
 import { EXPENSE_TYPE_VALUES, EXPENSE_LABELS, type ExpenseTypeValue } from "@/lib/expense-types";
+import type { EventItem } from "@/lib/types";
 
 type Expense = {
   id: string;
@@ -24,6 +25,7 @@ type Expense = {
   note: string;
   spentOn: string;
   createdAt: string;
+  eventName: string | null;
 };
 
 const TYPES: { value: ExpenseTypeValue; label: string }[] = EXPENSE_TYPE_VALUES.map(v => ({
@@ -39,12 +41,26 @@ export default function ExpensesPage() {
     queryFn: () => apiGet<{ expenses: Expense[] }>("/api/expenses"),
   });
 
+  const { data: eventsData } = useQuery({
+    queryKey: ["events"],
+    queryFn: () => apiGet<{ events: EventItem[] }>("/api/events"),
+  });
+
+  const { data: activeEventData } = useQuery({
+    queryKey: ["events", "active"],
+    queryFn: () => apiGet<{ event: { id: string; name: string } | null }>("/api/events/active"),
+  });
+
   const [type, setType] = useState<ExpenseTypeValue>("ingredients");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const [spentOn, setSpentOn] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [spentOn, setSpentOn] = useState(() => todayLocal());
+
+  // Event selection with active event as default
+  const [eventChoice, setEventChoice] = useState<string | undefined>(undefined);
+  const activeId = activeEventData?.event?.id ?? null;
+  const effectiveEventId = eventChoice ?? activeId ?? "none";
+
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -60,16 +76,19 @@ export default function ExpensesPage() {
     setSaving(true);
     setFormError(null);
     try {
+      const eventId = effectiveEventId === "none" ? null : effectiveEventId;
       await apiSend("/api/expenses", "POST", {
         type,
         amount: amt,
         note,
         spentOn,
+        eventId,
       });
       setAmount("");
       setNote("");
       await qc.invalidateQueries({ queryKey: ["expenses"] });
       await qc.invalidateQueries({ queryKey: ["dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["events"] });
       toast.success("Expense logged");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Couldn't save.");
@@ -123,6 +142,25 @@ export default function ExpensesPage() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div>
+          <label className="label" htmlFor="event">
+            Event
+          </label>
+          <select
+            id="event"
+            className="input"
+            value={effectiveEventId}
+            onChange={(e) => setEventChoice(e.target.value)}
+          >
+            <option value="none">No event</option>
+            {eventsData?.events.map((event) => (
+              <option key={event.id} value={event.id}>
+                {event.name} ({event.status})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -212,6 +250,15 @@ export default function ExpensesPage() {
                   <span className="text-xs text-ink/40">
                     {format(new Date(e.spentOn), "dd MMM yyyy")}
                   </span>
+                  {e.eventName && (
+                    <>
+                      <span className="text-ink/30">·</span>
+                      <span className="flex items-center gap-1 text-xs text-ink/50">
+                        <CalendarDays size={12} />
+                        {e.eventName}
+                      </span>
+                    </>
+                  )}
                 </div>
                 {e.note && (
                   <p className="mt-0.5 truncate text-sm text-ink/60">

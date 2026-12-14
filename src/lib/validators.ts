@@ -8,6 +8,13 @@ export const orderLineSchema = z.object({
 
 export const PHONE_REGEX = /^[0-9+()\-\s]{7,20}$/;
 
+export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const dateString = z
+  .string()
+  .regex(DATE_REGEX, "Invalid date format")
+  .refine((s) => !Number.isNaN(Date.parse(s)), { message: "Invalid date" });
+
 export const createOrderSchema = z
   .object({
     orderType: z.enum(["walk_in", "pre_order"]).default("walk_in"),
@@ -49,6 +56,7 @@ export const updateOrderSchema = z
     orderType: z.enum(["walk_in", "pre_order"]).optional(),
     customerName: z.string().trim().max(120).nullable().optional(),
     customerPhone: z.string().trim().max(20).nullable().optional(),
+    eventId: z.string().uuid().nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "No fields to update",
@@ -121,7 +129,50 @@ export const expenseSchema = z.object({
   spentOn: z.string().refine((s) => !Number.isNaN(Date.parse(s)), {
     message: "Invalid date",
   }),
+  eventId: z.string().uuid().nullable().optional(),
 });
+
+const eventFieldsSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  location: z.string().trim().max(120).default(""),
+  startDate: dateString,
+  endDate: dateString.nullable().optional(),
+  notes: z.string().trim().max(1000).default(""),
+});
+
+export const createEventSchema = eventFieldsSchema
+  .extend({
+    startNow: z.boolean().default(false),
+  })
+  .refine(
+    (data) => {
+      if (!data.endDate) return true;
+      return new Date(data.endDate) >= new Date(data.startDate);
+    },
+    {
+      message: "End date must be on or after start date",
+      path: ["endDate"],
+    }
+  );
+
+export const updateEventSchema = eventFieldsSchema
+  .partial()
+  .extend({
+    status: z.enum(["planned", "active", "closed"]).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "No fields to update",
+  })
+  .refine(
+    (data) => {
+      if (!data.startDate || !data.endDate) return true;
+      return new Date(data.endDate) >= new Date(data.startDate);
+    },
+    {
+      message: "End date must be on or after start date",
+      path: ["endDate"],
+    }
+  );
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type MenuItemInput = z.infer<typeof menuItemSchema>;

@@ -1,4 +1,4 @@
-import { startOfDay, endOfDay } from "date-fns";
+import { startOfDay, endOfDay, format } from "date-fns";
 
 /** Format a number as Indian Rupees, no decimals for whole amounts. */
 export function formatINR(value: number): string {
@@ -26,4 +26,14 @@ export function dayBounds(date: Date = new Date()): { gte: Date; lte: Date } {
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(" ");
+}
+
+/** Check if a string matches the UUID v4 format. */
+export function isUuid(s: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+}
+
+/** Return today's date in yyyy-MM-dd format (server timezone). */
+export function todayLocal(): string {
+  return format(new Date(), "yyyy-MM-dd");
 }

@@ -14,6 +14,21 @@ export type MenuItem = {
 
 export type OrderType = "walk_in" | "pre_order";
 
+export type EventStatus = "planned" | "active" | "closed";
+
+export type EventItem = {
+  id: string;
+  name: string;
+  location: string;
+  startDate: string;
+  endDate: string | null;
+  notes: string;
+  status: EventStatus;
+  orderCount: number;
+  revenue: number;
+  expenses: number;
+};
+
 // Shape sent to the API when saving/appending order items.
 export type PayloadItem = {
   sizeId: string;

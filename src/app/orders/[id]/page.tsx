@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ArrowLeft, Phone, Trash2, Store, X } from "lucide-react";
+import { ArrowLeft, Phone, Trash2, Store, X, CalendarDays } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { OrderComposer, type ComposerSubmit } from "@/components/OrderComposer";
 import { useToast } from "@/components/ToastProvider";
@@ -12,6 +12,8 @@ import { apiGet, apiSend } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
 import { PHONE_REGEX } from "@/lib/validators";
 import { useState } from "react";
+import { useSession } from "next-auth/react";
+import type { EventItem } from "@/lib/types";
 
 type OrderItem = {
   id: string;
@@ -28,6 +30,7 @@ type Order = {
   customerPhone: string | null;
   createdAt: string;
   createdBy: string;
+  event?: { id: string; name: string } | null;
   items: OrderItem[];
 };
 
@@ -39,10 +42,18 @@ export default function OrderDetailPage({
   const router = useRouter();
   const qc = useQueryClient();
   const id = params.id;
+  const { data: session } = useSession();
+  const isOwner = session?.user?.role === "owner";
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["order", id],
     queryFn: () => apiGet<{ order: Order }>(`/api/orders/${id}`),
+  });
+
+  const { data: eventsData } = useQuery({
+    queryKey: ["events"],
+    queryFn: () => apiGet<{ events: EventItem[] }>("/api/events"),
+    enabled: isOwner,
   });
 
   const order = data?.order;
@@ -261,6 +272,45 @@ export default function OrderDetailPage({
                 }
               />
             ) : null}
+
+            {/* Event chip (all users) and selector (owner only) */}
+            {order.event && !isOwner && (
+              <div className="mt-3 flex items-center gap-2 text-xs text-ink/60">
+                <CalendarDays size={14} />
+                <span>{order.event.name}</span>
+              </div>
+            )}
+
+            {isOwner && eventsData && (
+              <div className="mt-3">
+                <label className="label text-xs">Event</label>
+                <select
+                  className="input !py-2 text-sm"
+                  value={order.event?.id ?? "none"}
+                  onChange={async (e) => {
+                    const eventId = e.target.value === "none" ? null : e.target.value;
+                    try {
+                      await apiSend(`/api/orders/${id}`, "PATCH", { eventId });
+                      await Promise.all([
+                        qc.invalidateQueries({ queryKey: ["order", id] }),
+                        qc.invalidateQueries({ queryKey: ["orders"] }),
+                        qc.invalidateQueries({ queryKey: ["events"] }),
+                      ]);
+                      toast.success("Order moved");
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : "Couldn't move the order.");
+                    }
+                  }}
+                >
+                  <option value="none">No event</option>
+                  {eventsData.events.map((event) => (
+                    <option key={event.id} value={event.id}>
+                      {event.name} ({event.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {actionError && (
               <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-money-negative/20 bg-money-negative/5 px-3 py-2">

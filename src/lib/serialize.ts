@@ -1,5 +1,28 @@
 import { toNum } from "@/lib/utils";
 
+type EventRow = {
+  id: string;
+  name: string;
+  location: string;
+  startDate: Date;
+  endDate: Date | null;
+  notes: string;
+  status: string;
+};
+
+/** Serialize an event (dates as yyyy-MM-dd). */
+export function serializeEvent(event: EventRow) {
+  return {
+    id: event.id,
+    name: event.name,
+    location: event.location,
+    startDate: event.startDate.toISOString().slice(0, 10),
+    endDate: event.endDate ? event.endDate.toISOString().slice(0, 10) : null,
+    notes: event.notes,
+    status: event.status,
+  };
+}
+
 type OrderItemRow = {
   id: string;
   itemName: string;
@@ -15,8 +38,10 @@ type OrderRow = {
   customerName: string | null;
   customerPhone: string | null;
   createdAt: Date;
+  eventId: string | null;
   items: OrderItemRow[];
   createdByUser?: { name: string } | null;
+  event?: { id: string; name: string } | null;
 };
 
 /** Consistent JSON shape for an order across list + detail endpoints. */
@@ -29,6 +54,8 @@ export function serializeOrder(order: OrderRow) {
     customerPhone: order.customerPhone,
     createdAt: order.createdAt.toISOString(),
     createdBy: order.createdByUser?.name ?? "—",
+    eventId: order.eventId ?? null,
+    event: order.event ?? null,
     items: order.items.map((it) => ({
       id: it.id,
       itemName: it.itemName,

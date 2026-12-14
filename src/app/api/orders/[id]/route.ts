@@ -19,7 +19,11 @@ export async function GET(
   try {
     const order = await prisma.order.findUniqueOrThrow({
       where: { id: params.id },
-      include: { items: true, createdByUser: { select: { name: true } } },
+      include: {
+        items: true,
+        createdByUser: { select: { name: true } },
+        event: { select: { id: true, name: true } },
+      },
     });
 
     return NextResponse.json({ order: serializeOrder(order) });
@@ -28,7 +32,7 @@ export async function GET(
   }
 }
 
-// PATCH /api/orders/:id  — update orderType, customerName, customerPhone.
+// PATCH /api/orders/:id  — update orderType, customerName, customerPhone, eventId.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } }
@@ -42,6 +46,17 @@ export async function PATCH(
     return NextResponse.json(
       { error: "Validation failed", details: parsed.error.flatten() },
       { status: 400 }
+    );
+  }
+
+  // Check permission: only owner can change eventId
+  if (
+    "eventId" in parsed.data &&
+    auth.user.role !== "owner"
+  ) {
+    return NextResponse.json(
+      { error: "Only the owner can move an order to an event." },
+      { status: 403 }
     );
   }
 

@@ -1,30 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { PHONE_REGEX } from "@/lib/validators";
-
-/** Thrown when order input is invalid (maps to HTTP 422). */
-export class OrderInputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "OrderInputError";
-  }
-}
-
-/** Thrown when a requested resource is not found (maps to HTTP 404). */
-export class NotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "NotFoundError";
-  }
-}
-
-/** Thrown when attempting to remove the last item from an order (maps to HTTP 400). */
-export class LastItemError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "LastItemError";
-  }
-}
+import { OrderInputError, NotFoundError, LastItemError } from "@/lib/errors";
+import { assertEventExists } from "@/lib/events";
 
 type InputLine = {
   sizeId: string;
@@ -117,6 +95,7 @@ export async function recalcTotal(
     include: {
       items: true,
       createdByUser: { select: { name: true } },
+      event: { select: { id: true, name: true } },
     },
   });
 }
@@ -144,12 +123,19 @@ export async function createOrder(input: CreateOrderInput, userId: string) {
         ? null
         : (input.customerPhone?.trim() || null);
 
+    // Look up the active event
+    const activeEvent = await tx.event.findFirst({
+      where: { status: "active" },
+      select: { id: true, name: true },
+    });
+
     return tx.order.create({
       data: {
         total,
         orderType: input.orderType,
         customerName,
         customerPhone,
+        eventId: activeEvent?.id ?? null,
         createdBy: userId,
         items: {
           create: resolved.map((r) => ({
@@ -164,6 +150,7 @@ export async function createOrder(input: CreateOrderInput, userId: string) {
       include: {
         items: true,
         createdByUser: { select: { name: true } },
+        event: { select: { id: true, name: true } },
       },
     });
   });
@@ -219,12 +206,14 @@ type UpdateOrderInput = {
   orderType?: "walk_in" | "pre_order";
   customerName?: string | null;
   customerPhone?: string | null;
+  eventId?: string | null;
 };
 
 /**
- * Update order metadata (type, customer details) with business rules:
+ * Update order metadata (type, customer details, event) with business rules:
  * - walk_in orders have null customer fields
  * - pre_order orders require both name and valid phone
+ * - eventId can be assigned to move an order to an event
  */
 export async function updateOrder(orderId: string, input: UpdateOrderInput) {
   return prisma.$transaction(async (tx) => {
@@ -234,55 +223,77 @@ export async function updateOrder(orderId: string, input: UpdateOrderInput) {
         orderType: true,
         customerName: true,
         customerPhone: true,
+        eventId: true,
       },
     });
 
-    // Determine resulting order type
-    const resultingType = input.orderType ?? existing.orderType;
+    // Validate eventId if provided
+    if (input.eventId !== undefined && input.eventId !== null) {
+      await assertEventExists(input.eventId);
+    }
 
-    let customerName: string | null;
-    let customerPhone: string | null;
+    // If the input contains NONE of orderType/customerName/customerPhone, skip customer logic
+    const hasCustomerFields =
+      input.orderType !== undefined ||
+      input.customerName !== undefined ||
+      input.customerPhone !== undefined;
 
-    if (resultingType === "walk_in") {
-      // walk_in orders always have null customer fields
-      customerName = null;
-      customerPhone = null;
-    } else {
-      // pre_order: use provided values or fall back to existing, then trim/normalize
-      customerName =
-        input.customerName !== undefined
-          ? (input.customerName?.trim() || null)
-          : existing.customerName;
-      customerPhone =
-        input.customerPhone !== undefined
-          ? (input.customerPhone?.trim() || null)
-          : existing.customerPhone;
+    let customerName: string | null | undefined;
+    let customerPhone: string | null | undefined;
+    let resultingType: "walk_in" | "pre_order" | undefined;
 
-      // Validate pre-order requirements
-      if (!customerName || !customerPhone) {
-        throw new OrderInputError(
-          "Pre-orders need a customer name and a valid phone number."
-        );
+    if (hasCustomerFields) {
+      // Determine resulting order type
+      resultingType = input.orderType ?? existing.orderType;
+
+      if (resultingType === "walk_in") {
+        // walk_in orders always have null customer fields
+        customerName = null;
+        customerPhone = null;
+      } else {
+        // pre_order: use provided values or fall back to existing, then trim/normalize
+        customerName =
+          input.customerName !== undefined
+            ? (input.customerName?.trim() || null)
+            : existing.customerName;
+        customerPhone =
+          input.customerPhone !== undefined
+            ? (input.customerPhone?.trim() || null)
+            : existing.customerPhone;
+
+        // Validate pre-order requirements
+        if (!customerName || !customerPhone) {
+          throw new OrderInputError(
+            "Pre-orders need a customer name and a valid phone number."
+          );
+        }
+        if (!PHONE_REGEX.test(customerPhone)) {
+          throw new OrderInputError(
+            "Pre-orders need a customer name and a valid phone number."
+          );
+        }
       }
-      if (!PHONE_REGEX.test(customerPhone)) {
-        throw new OrderInputError(
-          "Pre-orders need a customer name and a valid phone number."
-        );
-      }
+    }
+
+    const updateData: Prisma.OrderUpdateInput = {};
+    if (resultingType !== undefined) updateData.orderType = resultingType;
+    if (customerName !== undefined) updateData.customerName = customerName;
+    if (customerPhone !== undefined) updateData.customerPhone = customerPhone;
+    if (input.eventId !== undefined) {
+      updateData.event = input.eventId
+        ? { connect: { id: input.eventId } }
+        : { disconnect: true };
     }
 
     return tx.order.update({
       where: { id: orderId },
-      data: {
-        orderType: resultingType,
-        customerName,
-        customerPhone,
-      },
+      data: updateData,
       select: {
         id: true,
         orderType: true,
         customerName: true,
         customerPhone: true,
+        eventId: true,
       },
     });
   });

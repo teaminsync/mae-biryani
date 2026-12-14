@@ -9,6 +9,7 @@ import {
   MapPin,
   Phone,
   ChevronRight,
+  CalendarDays,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BRAND } from "@/lib/brand";
@@ -22,6 +23,12 @@ export default function MorePage() {
       <div className="space-y-4">
         {isOwner && (
           <div className="card divide-y divide-black/5 overflow-hidden">
+            <MoreLink
+              href="/events"
+              icon={<CalendarDays size={20} />}
+              label="Events"
+              hint="Pop-ups and stalls: start, close, report"
+            />
             <MoreLink
               href="/menu"
               icon={<UtensilsCrossed size={20} />}

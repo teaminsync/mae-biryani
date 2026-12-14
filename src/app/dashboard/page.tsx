@@ -1,6 +1,8 @@
 "use client";
 
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import {
   ResponsiveContainer,
   BarChart,
@@ -19,20 +21,53 @@ import { BRAND } from "@/lib/brand";
 import { EXPENSE_LABELS, type ExpenseTypeValue } from "@/lib/expense-types";
 
 type Dashboard = {
-  today: { revenue: number; orderCount: number };
-  finance: {
-    totalRevenue: number;
-    totalExpenses: number;
-    netPosition: number;
-    expenseBreakdown: { type: string; amount: number }[];
-  };
+  scope:
+    | { type: "all" }
+    | {
+        type: "event";
+        event: {
+          id: string;
+          name: string;
+          location: string;
+          status: string;
+          startDate: string;
+          endDate: string | null;
+        };
+      };
+  totals: { revenue: number; orderCount: number; expenses: number; net: number };
+  expenseBreakdown: { type: string; amount: number }[];
+  topDishes: { name: string; quantity: number; revenue: number }[];
   revenueSeries: { date: string; label: string; revenue: number }[];
+  events: { id: string; name: string; status: string }[];
 };
 
 export default function DashboardPage() {
+  return (
+    <Suspense fallback={<CenteredSpinner label="Loading…" />}>
+      <DashboardContent />
+    </Suspense>
+  );
+}
+
+function DashboardContent() {
+  const params = useSearchParams();
+  const eventIdParam = params.get("eventId");
+
+  const { data: activeEventData } = useQuery({
+    queryKey: ["events", "active"],
+    queryFn: () => apiGet<{ event: { id: string } | null }>("/api/events/active"),
+  });
+
+  const [choice, setChoice] = useState<string | undefined>(eventIdParam ?? undefined);
+  const activeId = activeEventData?.event?.id ?? null;
+  const effective = choice ?? activeId ?? "all";
+
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: () => apiGet<Dashboard>("/api/dashboard"),
+    queryKey: ["dashboard", effective],
+    queryFn: () => {
+      const url = effective !== "all" ? `/api/dashboard?eventId=${effective}` : "/api/dashboard";
+      return apiGet<Dashboard>(url);
+    },
   });
 
   const forbidden = error instanceof Error && /owner/i.test(error.message);
@@ -53,35 +88,59 @@ export default function DashboardPage() {
         />
       ) : data ? (
         <div className="space-y-4">
+          {/* Scope selector */}
+          <div>
+            <label className="label text-xs">Scope</label>
+            <select
+              className="input"
+              value={effective}
+              onChange={(e) => setChoice(e.target.value)}
+            >
+              <option value="all">All time</option>
+              {data.events.map((event) => (
+                <option key={event.id} value={event.id}>
+                  {event.name} ({event.status})
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Stat cards */}
           <div className="grid grid-cols-2 gap-3">
             <StatCard
               icon={<TrendingUp size={18} />}
-              label="Today's Revenue"
-              value={formatINR(data.today.revenue)}
+              label="Revenue"
+              value={formatINR(data.totals.revenue)}
               accent="positive"
             />
             <StatCard
               icon={<ReceiptText size={18} />}
-              label="Today's Orders"
-              value={String(data.today.orderCount)}
+              label="Orders"
+              value={String(data.totals.orderCount)}
             />
             <StatCard
               icon={<Wallet size={18} />}
-              label="Net Position"
-              value={formatINR(data.finance.netPosition)}
-              accent={data.finance.netPosition >= 0 ? "positive" : "negative"}
-              className="col-span-2"
-              big
+              label="Expenses"
+              value={formatINR(data.totals.expenses)}
+              accent="negative"
+            />
+            <StatCard
+              icon={<TrendingUp size={18} />}
+              label="Net"
+              value={formatINR(data.totals.net)}
+              accent={data.totals.net >= 0 ? "positive" : "negative"}
             />
           </div>
 
           {/* Revenue chart */}
           <div className="card p-4">
             <h2 className="mb-3 text-sm font-semibold text-ink/60">
-              Revenue — last 14 days
+              Revenue{" "}
+              {data.scope.type === "all"
+                ? "— last 14 days"
+                : `— ${data.scope.event.name}`}
             </h2>
-            {data.revenueSeries.every((d) => d.revenue === 0) ? (
+            {data.revenueSeries.length === 0 || data.revenueSeries.every((d) => d.revenue === 0) ? (
               <p className="py-10 text-center text-sm text-ink/40">
                 No revenue recorded yet.
               </p>
@@ -127,17 +186,44 @@ export default function DashboardPage() {
             )}
           </div>
 
+          {/* Top dishes */}
+          {data.topDishes.length > 0 && (
+            <div className="card p-4">
+              <h2 className="mb-3 text-sm font-semibold text-ink/60">
+                Top dishes
+              </h2>
+              <div className="space-y-2">
+                {data.topDishes.map((dish, idx) => (
+                  <div key={dish.name} className="flex items-center justify-between gap-3">
+                    <span className="text-sm text-ink/70">
+                      <span className="font-semibold text-ink">{idx + 1}.</span> {dish.name}
+                    </span>
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="text-ink/50">{dish.quantity}×</span>
+                      <span className="nums font-semibold text-ink">
+                        {formatINR(dish.revenue)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Finance breakdown */}
           <div className="card p-4">
             <h2 className="mb-3 text-sm font-semibold text-ink/60">
-              Finance (all time)
+              Finance{" "}
+              {data.scope.type === "event"
+                ? `— ${data.scope.event.name}`
+                : "— all time"}
             </h2>
             <FinanceRow
-              label="Total revenue"
-              value={formatINR(data.finance.totalRevenue)}
+              label="Revenue"
+              value={formatINR(data.totals.revenue)}
               accent="positive"
             />
-            {data.finance.expenseBreakdown.map((e) => (
+            {data.expenseBreakdown.map((e) => (
               <FinanceRow
                 key={e.type}
                 label={EXPENSE_LABELS[e.type as ExpenseTypeValue] ?? e.type}
@@ -148,14 +234,14 @@ export default function DashboardPage() {
             ))}
             <FinanceRow
               label="Total expenses"
-              value={`− ${formatINR(data.finance.totalExpenses)}`}
+              value={`− ${formatINR(data.totals.expenses)}`}
               accent="negative"
             />
             <div className="mt-2 border-t border-black/10 pt-2">
               <FinanceRow
-                label="Net position"
-                value={formatINR(data.finance.netPosition)}
-                accent={data.finance.netPosition >= 0 ? "positive" : "negative"}
+                label="Net"
+                value={formatINR(data.totals.net)}
+                accent={data.totals.net >= 0 ? "positive" : "negative"}
                 bold
               />
             </div>
@@ -171,26 +257,21 @@ function StatCard({
   label,
   value,
   accent,
-  className,
-  big,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
   accent?: "positive" | "negative";
-  className?: string;
-  big?: boolean;
 }) {
   return (
-    <div className={cn("card p-4", className)}>
+    <div className="card p-4">
       <div className="mb-1 flex items-center gap-1.5 text-ink/40">
         {icon}
         <span className="text-xs font-medium">{label}</span>
       </div>
       <p
         className={cn(
-          "nums font-extrabold",
-          big ? "text-3xl" : "text-2xl",
+          "nums text-2xl font-extrabold",
           accent === "positive" && "text-money-positive",
           accent === "negative" && "text-money-negative"
         )}
