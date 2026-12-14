@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireOwner } from "@/lib/api-auth";
+import { toErrorResponse } from "@/lib/api-errors";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export async function DELETE(
   try {
     await prisma.expense.delete({ where: { id } });
     return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ error: "Expense not found" }, { status: 404 });
+  } catch (e) {
+    return toErrorResponse(e);
   }
 }
