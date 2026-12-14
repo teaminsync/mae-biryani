@@ -17,10 +17,12 @@ const addItemsSchema = z.object({
 // POST /api/orders/:id/items  — append follow-up items to an existing order.
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireUser();
   if (auth instanceof NextResponse) return auth;
+
+  const { id } = await params;
 
   const body = await req.json().catch(() => null);
   const parsed = addItemsSchema.safeParse(body);
@@ -32,7 +34,7 @@ export async function POST(
   }
 
   try {
-    const order = await appendItems(params.id, parsed.data.items);
+    const order = await appendItems(id, parsed.data.items);
     return NextResponse.json({ order: serializeOrder(order) });
   } catch (e) {
     return toErrorResponse(e);

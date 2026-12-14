@@ -7,13 +7,15 @@ export const dynamic = "force-dynamic";
 // DELETE /api/expenses/:id  — remove a logged expense (owner only).
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireOwner();
   if (auth instanceof NextResponse) return auth;
 
+  const { id } = await params;
+
   try {
-    await prisma.expense.delete({ where: { id: params.id } });
+    await prisma.expense.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Expense not found" }, { status: 404 });

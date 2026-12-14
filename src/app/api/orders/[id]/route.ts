@@ -11,14 +11,16 @@ export const dynamic = "force-dynamic";
 // GET /api/orders/:id  — a single order with its items.
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireUser();
   if (auth instanceof NextResponse) return auth;
 
+  const { id } = await params;
+
   try {
     const order = await prisma.order.findUniqueOrThrow({
-      where: { id: params.id },
+      where: { id },
       include: {
         items: true,
         createdByUser: { select: { name: true } },
@@ -35,10 +37,12 @@ export async function GET(
 // PATCH /api/orders/:id  — update orderType, customerName, customerPhone, eventId.
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireUser();
   if (auth instanceof NextResponse) return auth;
+
+  const { id } = await params;
 
   const body = await req.json().catch(() => null);
   const parsed = updateOrderSchema.safeParse(body);
@@ -61,7 +65,7 @@ export async function PATCH(
   }
 
   try {
-    const order = await updateOrder(params.id, parsed.data);
+    const order = await updateOrder(id, parsed.data);
     return NextResponse.json({ order });
   } catch (e) {
     return toErrorResponse(e);
@@ -71,13 +75,15 @@ export async function PATCH(
 // DELETE /api/orders/:id  — remove a cancelled order.
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireUser();
   if (auth instanceof NextResponse) return auth;
 
+  const { id } = await params;
+
   try {
-    await prisma.order.delete({ where: { id: params.id } });
+    await prisma.order.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return toErrorResponse(e);

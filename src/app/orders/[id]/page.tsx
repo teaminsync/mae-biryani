@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ArrowLeft, Phone, Trash2, Store, X, CalendarDays } from "lucide-react";
@@ -34,14 +34,10 @@ type Order = {
   items: OrderItem[];
 };
 
-export default function OrderDetailPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default function OrderDetailPage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const id = params.id;
+  const { id } = useParams<{ id: string }>();
   const { data: session } = useSession();
   const isOwner = session?.user?.role === "owner";
 

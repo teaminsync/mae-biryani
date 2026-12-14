@@ -10,10 +10,12 @@ export const dynamic = "force-dynamic";
 // PATCH /api/menu/:id  — update a menu item (owner only).
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireOwner();
   if (auth instanceof NextResponse) return auth;
+
+  const { id } = await params;
 
   const body = await req.json().catch(() => null);
   const parsed = menuItemUpdateSchema.safeParse(body);
@@ -39,14 +41,14 @@ export async function PATCH(
         updateData.isActive = parsed.data.isActive;
 
       await tx.menuItem.update({
-        where: { id: params.id },
+        where: { id },
         data: updateData,
       });
 
       // If sizes are provided, replace-set them
       if (parsed.data.sizes !== undefined) {
         const existing = await tx.menuItemSize.findMany({
-          where: { menuItemId: params.id },
+          where: { menuItemId: id },
           select: { id: true },
         });
         const existingIds = new Set(existing.map((s) => s.id));
@@ -79,7 +81,7 @@ export async function PATCH(
             // Create
             await tx.menuItemSize.create({
               data: {
-                menuItemId: params.id,
+                menuItemId: id,
                 label: s.label,
                 price: s.price,
                 sortOrder: i,
@@ -90,7 +92,7 @@ export async function PATCH(
       }
 
       return tx.menuItem.findUniqueOrThrow({
-        where: { id: params.id },
+        where: { id },
         include: { sizes: true },
       });
     });
@@ -105,20 +107,22 @@ export async function PATCH(
 // Order lines keep the item_name and unit_price; menu_item_id becomes NULL.
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireOwner();
   if (auth instanceof NextResponse) return auth;
+
+  const { id } = await params;
 
   try {
     const result = await prisma.$transaction(async (tx) => {
       // Count order_items referencing this menu item
       const count = await tx.orderItem.count({
-        where: { menuItemId: params.id },
+        where: { menuItemId: id },
       });
 
       // Delete the menu item (sizes cascade, order_items.menu_item_id becomes NULL via FK)
-      await tx.menuItem.delete({ where: { id: params.id } });
+      await tx.menuItem.delete({ where: { id } });
 
       return { orderLinesKept: count };
     });

@@ -9,13 +9,15 @@ export const dynamic = "force-dynamic";
 // DELETE /api/orders/:id/items/:itemId — remove a single line item.
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string; itemId: string } }
+  { params }: { params: Promise<{ id: string; itemId: string }> }
 ) {
   const auth = await requireUser();
   if (auth instanceof NextResponse) return auth;
 
+  const { id, itemId } = await params;
+
   try {
-    const order = await removeItem(params.id, params.itemId);
+    const order = await removeItem(id, itemId);
     return NextResponse.json({ order: serializeOrder(order) });
   } catch (e) {
     return toErrorResponse(e);
