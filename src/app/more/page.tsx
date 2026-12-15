@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CalendarDays,
   Banknote,
+  Gift,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BRAND } from "@/lib/brand";
@@ -47,6 +48,12 @@ export default function MorePage() {
               icon={<Banknote size={20} />}
               label="Petty cash"
               hint="Cash handed out during an event"
+            />
+            <MoreLink
+              href="/freebies"
+              icon={<Gift size={20} />}
+              label="Freebies"
+              hint="Items given away during an event"
             />
           </div>
         )}

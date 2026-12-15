@@ -41,3 +41,6 @@ yarn-error.log*
 *.log
 codebase_dump.txt
 codebase_manifest.csv
+
+# Tool-generated agent notes
+AGENTS.md

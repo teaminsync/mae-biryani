@@ -313,61 +313,12 @@ export default function OrderDetailPage() {
             {/* Payment method selector */}
             <div className="mt-3">
               <p className="label text-xs mb-1">Payment</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={async () => {
-                    if (order.paymentMethod === "cash") return;
-                    try {
-                      await apiSend(`/api/orders/${id}`, "PATCH", { paymentMethod: "cash" });
-                      await Promise.all([
-                        qc.invalidateQueries({ queryKey: ["order", id] }),
-                        qc.invalidateQueries({ queryKey: ["orders"] }),
-                        qc.invalidateQueries({ queryKey: ["dashboard"] }),
-                        qc.invalidateQueries({ queryKey: ["petty-cash"] }),
-                      ]);
-                      toast.success("Payment updated");
-                    } catch (e) {
-                      toast.error(e instanceof Error ? e.message : "Couldn't update payment.");
-                    }
-                  }}
-                  className={cn(
-                    "rounded-lg px-4 py-3 text-sm font-medium transition",
-                    order.paymentMethod === "cash"
-                      ? "bg-brand text-white"
-                      : "border border-black/10 bg-white text-ink hover:border-brand/40"
-                  )}
-                >
-                  {PAYMENT_LABELS.cash}
-                </button>
-                <button
-                  onClick={async () => {
-                    if (order.paymentMethod === "upi") return;
-                    try {
-                      await apiSend(`/api/orders/${id}`, "PATCH", { paymentMethod: "upi" });
-                      await Promise.all([
-                        qc.invalidateQueries({ queryKey: ["order", id] }),
-                        qc.invalidateQueries({ queryKey: ["orders"] }),
-                        qc.invalidateQueries({ queryKey: ["dashboard"] }),
-                        qc.invalidateQueries({ queryKey: ["petty-cash"] }),
-                      ]);
-                      toast.success("Payment updated");
-                    } catch (e) {
-                      toast.error(e instanceof Error ? e.message : "Couldn't update payment.");
-                    }
-                  }}
-                  className={cn(
-                    "rounded-lg px-4 py-3 text-sm font-medium transition",
-                    order.paymentMethod === "upi"
-                      ? "bg-brand text-white"
-                      : "border border-black/10 bg-white text-ink hover:border-brand/40"
-                  )}
-                >
-                  {PAYMENT_LABELS.upi}
-                </button>
-              </div>
-              {order.paymentMethod === null && (
-                <p className="mt-1 text-xs text-ink/40">Not recorded</p>
-              )}
+              <PaymentRow
+                orderId={id}
+                paymentMethod={order.paymentMethod}
+                qc={qc}
+                toast={toast}
+              />
             </div>
 
             {actionError && (
@@ -564,5 +515,73 @@ function CustomerEditor({
         </button>
       )}
     </div>
+  );
+}
+
+function PaymentRow({
+  orderId,
+  paymentMethod,
+  qc,
+  toast,
+}: {
+  orderId: string;
+  paymentMethod: string | null;
+  qc: ReturnType<typeof useQueryClient>;
+  toast: ReturnType<typeof useToast>;
+}) {
+  const [pending, setPending] = useState<"cash" | "upi" | null>(null);
+
+  async function handlePaymentClick(method: "cash" | "upi") {
+    if (paymentMethod === method || pending) return;
+
+    setPending(method);
+    try {
+      await apiSend(`/api/orders/${orderId}`, "PATCH", { paymentMethod: method });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["order", orderId] }),
+        qc.invalidateQueries({ queryKey: ["orders"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+        qc.invalidateQueries({ queryKey: ["petty-cash"] }),
+      ]);
+      toast.success("Payment updated");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't update payment.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          onClick={() => handlePaymentClick("cash")}
+          disabled={pending !== null}
+          className={cn(
+            "rounded-lg px-4 py-3 text-sm font-medium transition",
+            paymentMethod === "cash"
+              ? "bg-brand text-white"
+              : "border border-black/10 bg-white text-ink hover:border-brand/40"
+          )}
+        >
+          {pending === "cash" ? <Spinner className="h-4 w-4" /> : PAYMENT_LABELS.cash}
+        </button>
+        <button
+          onClick={() => handlePaymentClick("upi")}
+          disabled={pending !== null}
+          className={cn(
+            "rounded-lg px-4 py-3 text-sm font-medium transition",
+            paymentMethod === "upi"
+              ? "bg-brand text-white"
+              : "border border-black/10 bg-white text-ink hover:border-brand/40"
+          )}
+        >
+          {pending === "upi" ? <Spinner className="h-4 w-4" /> : PAYMENT_LABELS.upi}
+        </button>
+      </div>
+      {paymentMethod === null && (
+        <p className="mt-1 text-xs text-ink/40">Not recorded</p>
+      )}
+    </>
   );
 }

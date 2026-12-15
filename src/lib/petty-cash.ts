@@ -53,15 +53,15 @@ export async function getEventCashSummary(eventId: string): Promise<{
   const unrecordedSales = orderGroups.find((g) => g.paymentMethod === null)?._sum.total ?? new Prisma.Decimal(0);
   const pettyCash = pettyCashAgg._sum.amount ?? new Prisma.Decimal(0);
 
-  const cashSalesNum = toNum(cashSales);
-  const pettyCashNum = toNum(pettyCash);
+  // Decimal arithmetic, then convert
+  const cashInHand = cashSales.sub(pettyCash);
 
   return {
-    cashSales: cashSalesNum,
+    cashSales: toNum(cashSales),
     upiSales: toNum(upiSales),
     unrecordedSales: toNum(unrecordedSales),
-    pettyCash: pettyCashNum,
-    cashInHand: cashSalesNum - pettyCashNum,
+    pettyCash: toNum(pettyCash),
+    cashInHand: toNum(cashInHand),
   };
 }
 

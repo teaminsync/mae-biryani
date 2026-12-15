@@ -34,8 +34,16 @@ type PettyCashData = {
 };
 
 export default function PettyCashPage() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const isOwner = session?.user?.role === "owner";
+
+  if (status === "loading") {
+    return (
+      <AppShell title="Petty cash">
+        <CenteredSpinner label="Loading…" />
+      </AppShell>
+    );
+  }
 
   if (!isOwner) {
     return (

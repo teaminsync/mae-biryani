@@ -39,6 +39,7 @@ type Dashboard = {
   expenseBreakdown: { type: string; amount: number }[];
   payments: { cash: number; upi: number; unrecorded: number };
   pettyCash: { total: number; count: number; cashInHand: number | null };
+  freebies: { count: number; value: number };
   topDishes: { name: string; quantity: number; revenue: number }[];
   revenueSeries: { date: string; label: string; revenue: number }[];
   events: { id: string; name: string; status: string }[];
@@ -123,8 +124,8 @@ function DashboardContent() {
             />
             <StatCard
               icon={<Wallet size={18} />}
-              label="Expenses"
-              value={formatINR(data.totals.expenses)}
+              label="Expenses + petty cash"
+              value={formatINR(data.totals.expenses + data.pettyCash.total)}
               accent="negative"
             />
             <StatCard
@@ -183,7 +184,7 @@ function DashboardContent() {
                   </div>
                 </div>
                 <p className="mt-2 text-xs text-ink/40">
-                  Net above does not subtract petty cash.
+                  UPI sales are not counted as cash.
                 </p>
                 <Link
                   href={`/petty-cash?eventId=${data.scope.event.id}`}
@@ -205,6 +206,32 @@ function DashboardContent() {
                   Pick an event to see its cash in hand.
                 </p>
               </>
+            )}
+          </div>
+
+          {/* Freebies card */}
+          <div className="card p-4">
+            <h2 className="mb-3 text-sm font-semibold text-ink/60">Freebies</h2>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-ink/60">Items given away</span>
+                <span className="nums text-sm font-semibold text-ink">{data.freebies.count}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-ink/60">Value at menu price</span>
+                <span className="nums text-sm font-semibold text-ink">{formatINR(data.freebies.value)}</span>
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-ink/40">
+              Not counted in sales or net.
+            </p>
+            {data.scope.type === "event" && (
+              <Link
+                href={`/freebies?eventId=${data.scope.event.id}`}
+                className="btn-ghost mt-2 w-full py-2 text-sm"
+              >
+                Freebies
+              </Link>
             )}
           </div>
 
@@ -311,6 +338,11 @@ function DashboardContent() {
             <FinanceRow
               label="Total expenses"
               value={`− ${formatINR(data.totals.expenses)}`}
+              accent="negative"
+            />
+            <FinanceRow
+              label="Petty cash"
+              value={`− ${formatINR(data.pettyCash.total)}`}
               accent="negative"
             />
             <div className="mt-2 border-t border-black/10 pt-2">

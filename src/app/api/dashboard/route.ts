@@ -7,6 +7,7 @@ import { subDays, startOfDay, endOfDay, format } from "date-fns";
 import { toErrorResponse } from "@/lib/api-errors";
 import { listEvents } from "@/lib/events";
 import { getPaymentSplit, getEventCashSummary } from "@/lib/petty-cash";
+import { getFreebieSummary } from "@/lib/freebies";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Totals
-    const [revenueAgg, orderCount, expenseAgg, expensesByType] = await Promise.all([
+    const [revenueAgg, orderCount, expenseAgg, expensesByType, pettyCashAgg] = await Promise.all([
       prisma.order.aggregate({
         where: orderWhere,
         _sum: { total: true },
@@ -83,11 +84,24 @@ export async function GET(req: NextRequest) {
         where: expenseWhere,
         _sum: { amount: true },
       }),
+      prisma.pettyCashEntry.aggregate({
+        where: scope.type === "event" ? { eventId: eventIdParam! } : {},
+        _sum: { amount: true },
+        _count: true,
+      }),
     ]);
 
-    const revenue = toNum(revenueAgg._sum.total);
-    const expenses = toNum(expenseAgg._sum.amount);
-    const net = revenue - expenses;
+    const revenue = revenueAgg._sum.total ?? new Prisma.Decimal(0);
+    const expenses = expenseAgg._sum.amount ?? new Prisma.Decimal(0);
+    const pettyCashTotal = pettyCashAgg._sum.amount ?? new Prisma.Decimal(0);
+    const net = revenue.sub(expenses).sub(pettyCashTotal);
+
+    const totals = {
+      revenue: toNum(revenue),
+      orderCount,
+      expenses: toNum(expenses),
+      net: toNum(net),
+    };
 
     const expenseBreakdown = expensesByType.map((e) => ({
       type: e.type,
@@ -101,23 +115,23 @@ export async function GET(req: NextRequest) {
     let pettyCashData;
     if (scope.type === "event") {
       const summary = await getEventCashSummary(eventIdParam!);
-      const count = await prisma.pettyCashEntry.count({ where: { eventId: eventIdParam! } });
       pettyCashData = {
         total: summary.pettyCash,
-        count,
+        count: pettyCashAgg._count,
         cashInHand: summary.cashInHand,
       };
     } else {
-      const agg = await prisma.pettyCashEntry.aggregate({
-        _sum: { amount: true },
-        _count: true,
-      });
       pettyCashData = {
-        total: toNum(agg._sum.amount),
-        count: agg._count,
+        total: toNum(pettyCashTotal),
+        count: pettyCashAgg._count,
         cashInHand: null,
       };
     }
+
+    // Freebies
+    const freebies = await getFreebieSummary(
+      scope.type === "event" ? { eventId: eventIdParam! } : {}
+    );
 
     // Top dishes (grouped by item_name, sum quantity and revenue)
     const eventSql = eventIdParam
@@ -206,10 +220,11 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       scope,
-      totals: { revenue, orderCount, expenses, net },
+      totals,
       expenseBreakdown,
       payments,
       pettyCash: pettyCashData,
+      freebies,
       topDishes,
       revenueSeries,
       events: eventsSimple,

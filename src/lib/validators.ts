@@ -189,3 +189,9 @@ export const pettyCashSchema = z.object({
     .refine((v) => Math.round(v * 100) / 100 === v, "At most 2 decimals"),
   note: z.string().trim().min(1).max(200),
 });
+
+export const freebieSchema = z.object({
+  sizeId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(99),
+  recipient: z.string().trim().min(1).max(120),
+});

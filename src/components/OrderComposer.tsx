@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Minus, X, Search, Star } from "lucide-react";
+import { Plus, Minus, X, Search } from "lucide-react";
 import { CenteredSpinner, ErrorState, Spinner } from "@/components/ui";
 import { apiGet } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
@@ -48,12 +48,6 @@ export function OrderComposer({
     queryKey: ["menu", "active"],
     queryFn: () => apiGet<{ items: MenuItem[] }>("/api/menu?activeOnly=true"),
   });
-
-  const popularQuery = useQuery({
-    queryKey: ["menu", "popular"],
-    queryFn: () => apiGet<{ items: MenuItem[] }>("/api/menu/popular?limit=6"),
-  });
-  const popularItems = popularQuery.data?.items ?? [];
 
   const items = menuQuery.data?.items ?? [];
   const categories = useMemo(() => {
@@ -229,25 +223,6 @@ export function OrderComposer({
                   {cat}
                 </button>
               ))}
-            </div>
-          )}
-
-          {/* Popular quick-add */}
-          {!q && activeCat === "All" && popularItems.length > 0 && (
-            <div className="mb-4">
-              <p className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink/40">
-                <Star size={13} className="text-brand" /> Popular
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                {popularItems.map((item) => (
-                  <MenuButton
-                    key={`pop-${item.id}`}
-                    item={item}
-                    onAdd={addToCart}
-                  />
-                ))}
-              </div>
-              <div className="mt-4 mb-1 h-px bg-black/5" />
             </div>
           )}
 
