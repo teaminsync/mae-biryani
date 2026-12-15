@@ -244,6 +244,14 @@ function Section({
                 >
                   Report
                 </Link>
+                {(event.status === "active" || event.status === "closed") && (
+                  <Link
+                    href={`/petty-cash?eventId=${event.id}`}
+                    className="btn-ghost flex-1 py-2 text-sm"
+                  >
+                    Petty cash
+                  </Link>
+                )}
                 <button
                   onClick={() => onEdit(event)}
                   className="text-ink/40 hover:text-brand"

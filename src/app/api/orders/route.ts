@@ -5,6 +5,7 @@ import { createOrderSchema } from "@/lib/validators";
 import { serializeOrder } from "@/lib/serialize";
 import { dayBounds, isUuid, toNum } from "@/lib/utils";
 import { createOrder } from "@/lib/orders";
+import { getPaymentSplit } from "@/lib/petty-cash";
 import { toErrorResponse } from "@/lib/api-errors";
 
 export const dynamic = "force-dynamic";
@@ -46,10 +47,12 @@ export async function GET(req: NextRequest) {
 
       const serialized = orders.map(serializeOrder);
       const total = serialized.reduce((s, o) => s + o.total, 0);
+      const payments = await getPaymentSplit({ eventId: eventIdParam });
 
       return NextResponse.json({
         orders: serialized,
         total,
+        payments,
         scope: { type: "event", event },
       });
     }
@@ -74,10 +77,12 @@ export async function GET(req: NextRequest) {
 
       const serialized = orders.map(serializeOrder);
       const total = serialized.reduce((s, o) => s + o.total, 0);
+      const payments = await getPaymentSplit({ eventId: activeEvent.id });
 
       return NextResponse.json({
         orders: serialized,
         total,
+        payments,
         scope: { type: "event", event: activeEvent },
       });
     }
@@ -98,10 +103,12 @@ export async function GET(req: NextRequest) {
 
     const serialized = orders.map(serializeOrder);
     const total = serialized.reduce((s, o) => s + o.total, 0);
+    const payments = await getPaymentSplit({ eventId: null, createdAt: dayBounds() });
 
     return NextResponse.json({
       orders: serialized,
       total,
+      payments,
       scope: { type: "today" },
     });
   } catch (e) {

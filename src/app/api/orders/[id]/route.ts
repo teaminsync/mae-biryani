@@ -34,7 +34,7 @@ export async function GET(
   }
 }
 
-// PATCH /api/orders/:id  — update orderType, customerName, customerPhone, eventId.
+// PATCH /api/orders/:id  — update orderType, customerName, customerPhone, paymentMethod, eventId.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

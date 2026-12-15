@@ -6,6 +6,7 @@ import { toNum, isUuid } from "@/lib/utils";
 import { subDays, startOfDay, endOfDay, format } from "date-fns";
 import { toErrorResponse } from "@/lib/api-errors";
 import { listEvents } from "@/lib/events";
+import { getPaymentSplit, getEventCashSummary } from "@/lib/petty-cash";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,31 @@ export async function GET(req: NextRequest) {
       type: e.type,
       amount: toNum(e._sum.amount),
     }));
+
+    // Payments split
+    const payments = await getPaymentSplit(orderWhere);
+
+    // Petty cash
+    let pettyCashData;
+    if (scope.type === "event") {
+      const summary = await getEventCashSummary(eventIdParam!);
+      const count = await prisma.pettyCashEntry.count({ where: { eventId: eventIdParam! } });
+      pettyCashData = {
+        total: summary.pettyCash,
+        count,
+        cashInHand: summary.cashInHand,
+      };
+    } else {
+      const agg = await prisma.pettyCashEntry.aggregate({
+        _sum: { amount: true },
+        _count: true,
+      });
+      pettyCashData = {
+        total: toNum(agg._sum.amount),
+        count: agg._count,
+        cashInHand: null,
+      };
+    }
 
     // Top dishes (grouped by item_name, sum quantity and revenue)
     const eventSql = eventIdParam
@@ -182,6 +208,8 @@ export async function GET(req: NextRequest) {
       scope,
       totals: { revenue, orderCount, expenses, net },
       expenseBreakdown,
+      payments,
+      pettyCash: pettyCashData,
       topDishes,
       revenueSeries,
       events: eventsSimple,

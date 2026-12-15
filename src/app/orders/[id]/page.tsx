@@ -11,6 +11,7 @@ import { CenteredSpinner, ErrorState, Spinner } from "@/components/ui";
 import { apiGet, apiSend } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
 import { PHONE_REGEX } from "@/lib/validators";
+import { PAYMENT_LABELS } from "@/lib/payment-types";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import type { EventItem } from "@/lib/types";
@@ -28,6 +29,7 @@ type Order = {
   orderType: "walk_in" | "pre_order";
   customerName: string | null;
   customerPhone: string | null;
+  paymentMethod: string | null;
   createdAt: string;
   createdBy: string;
   event?: { id: string; name: string } | null;
@@ -307,6 +309,66 @@ export default function OrderDetailPage() {
                 </select>
               </div>
             )}
+
+            {/* Payment method selector */}
+            <div className="mt-3">
+              <p className="label text-xs mb-1">Payment</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={async () => {
+                    if (order.paymentMethod === "cash") return;
+                    try {
+                      await apiSend(`/api/orders/${id}`, "PATCH", { paymentMethod: "cash" });
+                      await Promise.all([
+                        qc.invalidateQueries({ queryKey: ["order", id] }),
+                        qc.invalidateQueries({ queryKey: ["orders"] }),
+                        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+                        qc.invalidateQueries({ queryKey: ["petty-cash"] }),
+                      ]);
+                      toast.success("Payment updated");
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : "Couldn't update payment.");
+                    }
+                  }}
+                  className={cn(
+                    "rounded-lg px-4 py-3 text-sm font-medium transition",
+                    order.paymentMethod === "cash"
+                      ? "bg-brand text-white"
+                      : "border border-black/10 bg-white text-ink hover:border-brand/40"
+                  )}
+                >
+                  {PAYMENT_LABELS.cash}
+                </button>
+                <button
+                  onClick={async () => {
+                    if (order.paymentMethod === "upi") return;
+                    try {
+                      await apiSend(`/api/orders/${id}`, "PATCH", { paymentMethod: "upi" });
+                      await Promise.all([
+                        qc.invalidateQueries({ queryKey: ["order", id] }),
+                        qc.invalidateQueries({ queryKey: ["orders"] }),
+                        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+                        qc.invalidateQueries({ queryKey: ["petty-cash"] }),
+                      ]);
+                      toast.success("Payment updated");
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : "Couldn't update payment.");
+                    }
+                  }}
+                  className={cn(
+                    "rounded-lg px-4 py-3 text-sm font-medium transition",
+                    order.paymentMethod === "upi"
+                      ? "bg-brand text-white"
+                      : "border border-black/10 bg-white text-ink hover:border-brand/40"
+                  )}
+                >
+                  {PAYMENT_LABELS.upi}
+                </button>
+              </div>
+              {order.paymentMethod === null && (
+                <p className="mt-1 text-xs text-ink/40">Not recorded</p>
+              )}
+            </div>
 
             {actionError && (
               <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-money-negative/20 bg-money-negative/5 px-3 py-2">

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EXPENSE_TYPE_VALUES } from "@/lib/expense-types";
+import { PAYMENT_METHOD_VALUES } from "@/lib/payment-types";
 
 export const orderLineSchema = z.object({
   sizeId: z.string().uuid(),
@@ -20,6 +21,7 @@ export const createOrderSchema = z
     orderType: z.enum(["walk_in", "pre_order"]).default("walk_in"),
     customerName: z.string().trim().max(120).nullable().optional(),
     customerPhone: z.string().trim().max(20).nullable().optional(),
+    paymentMethod: z.enum(PAYMENT_METHOD_VALUES),
     items: z.array(orderLineSchema).min(1).max(50),
   })
   .superRefine((data, ctx) => {
@@ -56,6 +58,7 @@ export const updateOrderSchema = z
     orderType: z.enum(["walk_in", "pre_order"]).optional(),
     customerName: z.string().trim().max(120).nullable().optional(),
     customerPhone: z.string().trim().max(20).nullable().optional(),
+    paymentMethod: z.enum(PAYMENT_METHOD_VALUES).optional(),
     eventId: z.string().uuid().nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -177,3 +180,12 @@ export const updateEventSchema = eventFieldsSchema
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type MenuItemInput = z.infer<typeof menuItemSchema>;
 export type ExpenseInput = z.infer<typeof expenseSchema>;
+
+export const pettyCashSchema = z.object({
+  amount: z
+    .number()
+    .positive()
+    .max(100000)
+    .refine((v) => Math.round(v * 100) / 100 === v, "At most 2 decimals"),
+  note: z.string().trim().min(1).max(200),
+});

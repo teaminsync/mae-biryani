@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import {
@@ -36,6 +37,8 @@ type Dashboard = {
       };
   totals: { revenue: number; orderCount: number; expenses: number; net: number };
   expenseBreakdown: { type: string; amount: number }[];
+  payments: { cash: number; upi: number; unrecorded: number };
+  pettyCash: { total: number; count: number; cashInHand: number | null };
   topDishes: { name: string; quantity: number; revenue: number }[];
   revenueSeries: { date: string; label: string; revenue: number }[];
   events: { id: string; name: string; status: string }[];
@@ -130,6 +133,79 @@ function DashboardContent() {
               value={formatINR(data.totals.net)}
               accent={data.totals.net >= 0 ? "positive" : "negative"}
             />
+          </div>
+
+          {/* Payments card */}
+          <div className="card p-4">
+            <h2 className="mb-3 text-sm font-semibold text-ink/60">Payments</h2>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-ink/60">Cash</span>
+                <span className="nums text-sm font-semibold text-ink">{formatINR(data.payments.cash)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-ink/60">UPI</span>
+                <span className="nums text-sm font-semibold text-ink">{formatINR(data.payments.upi)}</span>
+              </div>
+              {data.payments.unrecorded > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-ink/60">Not recorded</span>
+                  <span className="nums text-sm font-semibold text-ink">{formatINR(data.payments.unrecorded)}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Cash position card */}
+          <div className="card p-4">
+            <h2 className="mb-3 text-sm font-semibold text-ink/60">
+              Cash position
+            </h2>
+            {data.scope.type === "event" ? (
+              <>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-ink/60">Cash sales</span>
+                    <span className="nums text-sm font-semibold text-ink">{formatINR(data.payments.cash)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-ink/60">Petty cash given out</span>
+                    <span className="nums text-sm font-semibold text-money-negative">− {formatINR(data.pettyCash.total)}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-black/10 pt-2">
+                    <span className="text-sm font-bold text-ink">Cash in hand</span>
+                    <span className={cn(
+                      "nums text-lg font-extrabold",
+                      (data.pettyCash.cashInHand ?? 0) < 0 ? "text-money-negative" : "text-ink"
+                    )}>
+                      {formatINR(data.pettyCash.cashInHand ?? 0)}
+                    </span>
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-ink/40">
+                  Net above does not subtract petty cash.
+                </p>
+                <Link
+                  href={`/petty-cash?eventId=${data.scope.event.id}`}
+                  className="btn-ghost mt-2 w-full py-2 text-sm"
+                >
+                  Petty cash
+                </Link>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-ink/60">Petty cash given out</span>
+                  <span className="nums text-sm font-semibold text-ink">{formatINR(data.pettyCash.total)}</span>
+                </div>
+                <p className="mt-1 text-xs text-ink/40">
+                  {data.pettyCash.count} {data.pettyCash.count === 1 ? "entry" : "entries"}
+                </p>
+                <p className="mt-2 text-xs text-ink/40">
+                  Pick an event to see its cash in hand.
+                </p>
+              </>
+            )}
           </div>
 
           {/* Revenue chart */}

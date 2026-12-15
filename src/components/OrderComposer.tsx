@@ -7,6 +7,7 @@ import { CenteredSpinner, ErrorState, Spinner } from "@/components/ui";
 import { apiGet } from "@/lib/fetcher";
 import { formatINR, cn } from "@/lib/utils";
 import { PHONE_REGEX } from "@/lib/validators";
+import { PAYMENT_METHOD_VALUES, PAYMENT_LABELS, type PaymentMethodValue } from "@/lib/payment-types";
 import {
   type CartLine,
   type MenuItem,
@@ -20,6 +21,7 @@ export type ComposerSubmit = {
   orderType: OrderType;
   customerName: string | null;
   customerPhone: string | null;
+  paymentMethod: PaymentMethodValue | null;
 };
 
 /**
@@ -65,6 +67,7 @@ export function OrderComposer({
   const [orderType, setOrderType] = useState<OrderType>(initialOrderType);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -122,6 +125,7 @@ export function OrderComposer({
       customerName: orderType === "pre_order" ? customerName.trim() || null : null,
       customerPhone:
         orderType === "pre_order" ? customerPhone.trim() || null : null,
+      paymentMethod,
       items: cart.map((l) => ({
         sizeId: l.sizeId,
         quantity: l.quantity,
@@ -133,6 +137,7 @@ export function OrderComposer({
     setCart([]);
     setCustomerName("");
     setCustomerPhone("");
+    setPaymentMethod(null);
     setSaveError(null);
     if (resetOrderTypeOnSuccess) setOrderType("walk_in");
   }
@@ -272,6 +277,8 @@ export function OrderComposer({
         setCustomerName={setCustomerName}
         customerPhone={customerPhone}
         setCustomerPhone={setCustomerPhone}
+        paymentMethod={paymentMethod}
+        setPaymentMethod={setPaymentMethod}
         isPreOrderValid={isPreOrderValid}
         onQty={changeQty}
         onRemove={removeLine}
@@ -344,6 +351,8 @@ function ComposerFooter({
   setCustomerName,
   customerPhone,
   setCustomerPhone,
+  paymentMethod,
+  setPaymentMethod,
   isPreOrderValid,
   onQty,
   onRemove,
@@ -363,6 +372,8 @@ function ComposerFooter({
   setCustomerName: (s: string) => void;
   customerPhone: string;
   setCustomerPhone: (s: string) => void;
+  paymentMethod: PaymentMethodValue | null;
+  setPaymentMethod: (p: PaymentMethodValue | null) => void;
   isPreOrderValid: boolean;
   onQty: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
@@ -371,6 +382,11 @@ function ComposerFooter({
   saveError: string | null;
 }) {
   const [expanded, setExpanded] = useState(true);
+
+  const saveEnabled =
+    cart.length > 0 &&
+    isPreOrderValid &&
+    (!showOrderType || paymentMethod !== null);
 
   return (
     <div className="fixed inset-x-0 bottom-[64px] z-30 mx-auto max-w-2xl md:max-w-3xl lg:max-w-5xl">
@@ -492,6 +508,35 @@ function ComposerFooter({
             </div>
           )}
 
+          {/* Payment method (when showOrderType is true) */}
+          {showOrderType && (
+            <div className="mb-2">
+              <p className="label text-xs mb-1">Payment</p>
+              <div className="grid grid-cols-2 gap-2">
+                {PAYMENT_METHOD_VALUES.map((method) => (
+                  <button
+                    key={method}
+                    onClick={() => setPaymentMethod(method)}
+                    aria-pressed={paymentMethod === method}
+                    className={cn(
+                      "rounded-lg px-4 py-3 text-sm font-medium transition",
+                      paymentMethod === method
+                        ? "bg-brand text-white"
+                        : "border border-black/10 bg-white text-ink hover:border-brand/40"
+                    )}
+                  >
+                    {PAYMENT_LABELS[method]}
+                  </button>
+                ))}
+              </div>
+              {cart.length > 0 && paymentMethod === null && (
+                <p className="mt-1 text-xs text-ink/40">
+                  Choose Cash or UPI to save.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center gap-3">
             <div className="flex-1">
               <p className="text-xs text-ink/50">
@@ -503,7 +548,7 @@ function ComposerFooter({
             </div>
             <button
               onClick={onSubmit}
-              disabled={cart.length === 0 || !isPreOrderValid || saving}
+              disabled={!saveEnabled || saving}
               className="btn-primary min-h-[56px] flex-1 px-6 text-lg"
             >
               {saving ? <Spinner className="text-white" /> : submitLabel}

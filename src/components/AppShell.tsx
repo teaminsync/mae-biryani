@@ -32,7 +32,7 @@ export function AppShell({
         className="flex-1 px-4 py-4"
         style={{
           paddingBottom: footerSpace
-            ? "calc(180px + env(safe-area-inset-bottom))"
+            ? "calc(240px + env(safe-area-inset-bottom))"
             : "calc(76px + env(safe-area-inset-bottom))",
         }}
       >

@@ -26,6 +26,7 @@ export default function OrderPage() {
       orderType: payload.orderType,
       customerName: payload.customerName,
       customerPhone: payload.customerPhone,
+      paymentMethod: payload.paymentMethod,
       items: payload.items,
     });
 

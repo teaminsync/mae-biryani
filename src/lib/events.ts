@@ -128,13 +128,13 @@ export async function updateEvent(id: string, input: UpdateEventInput) {
   });
 }
 
-/** Delete an event (only allowed when it has no orders or expenses). */
+/** Delete an event (only allowed when it has no orders, expenses or petty cash). */
 export async function deleteEvent(id: string) {
   const event = await prisma.event.findUnique({
     where: { id },
     select: {
       _count: {
-        select: { orders: true, expenses: true },
+        select: { orders: true, expenses: true, pettyCash: true },
       },
     },
   });
@@ -143,9 +143,9 @@ export async function deleteEvent(id: string) {
     throw new NotFoundError("Event not found");
   }
 
-  if (event._count.orders > 0 || event._count.expenses > 0) {
+  if (event._count.orders > 0 || event._count.expenses > 0 || event._count.pettyCash > 0) {
     throw new ConflictError(
-      "This event has orders or expenses. Close it instead."
+      "This event has orders, expenses or petty cash. Close it instead."
     );
   }
 

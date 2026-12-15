@@ -104,6 +104,7 @@ type CreateOrderInput = {
   orderType: "walk_in" | "pre_order";
   customerName?: string | null;
   customerPhone?: string | null;
+  paymentMethod: "cash" | "upi";
   items: InputLine[];
 };
 
@@ -135,6 +136,7 @@ export async function createOrder(input: CreateOrderInput, userId: string) {
         orderType: input.orderType,
         customerName,
         customerPhone,
+        paymentMethod: input.paymentMethod,
         eventId: activeEvent?.id ?? null,
         createdBy: userId,
         items: {
@@ -206,14 +208,16 @@ type UpdateOrderInput = {
   orderType?: "walk_in" | "pre_order";
   customerName?: string | null;
   customerPhone?: string | null;
+  paymentMethod?: "cash" | "upi";
   eventId?: string | null;
 };
 
 /**
- * Update order metadata (type, customer details, event) with business rules:
+ * Update order metadata (type, customer details, event, payment method) with business rules:
  * - walk_in orders have null customer fields
  * - pre_order orders require both name and valid phone
  * - eventId can be assigned to move an order to an event
+ * - paymentMethod can be changed without affecting customer fields
  */
 export async function updateOrder(orderId: string, input: UpdateOrderInput) {
   return prisma.$transaction(async (tx) => {
@@ -224,6 +228,7 @@ export async function updateOrder(orderId: string, input: UpdateOrderInput) {
         customerName: true,
         customerPhone: true,
         eventId: true,
+        paymentMethod: true,
       },
     });
 
@@ -279,6 +284,7 @@ export async function updateOrder(orderId: string, input: UpdateOrderInput) {
     if (resultingType !== undefined) updateData.orderType = resultingType;
     if (customerName !== undefined) updateData.customerName = customerName;
     if (customerPhone !== undefined) updateData.customerPhone = customerPhone;
+    if (input.paymentMethod !== undefined) updateData.paymentMethod = input.paymentMethod;
     if (input.eventId !== undefined) {
       updateData.event = input.eventId
         ? { connect: { id: input.eventId } }
@@ -293,6 +299,7 @@ export async function updateOrder(orderId: string, input: UpdateOrderInput) {
         orderType: true,
         customerName: true,
         customerPhone: true,
+        paymentMethod: true,
         eventId: true,
       },
     });

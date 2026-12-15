@@ -14,6 +14,7 @@ import { AppShell } from "@/components/AppShell";
 import { CenteredSpinner, EmptyState, ErrorState } from "@/components/ui";
 import { apiGet } from "@/lib/fetcher";
 import { formatINR } from "@/lib/utils";
+import { PAYMENT_LABELS } from "@/lib/payment-types";
 
 type OrderItem = {
   id: string;
@@ -28,6 +29,7 @@ type Order = {
   orderType: "walk_in" | "pre_order";
   customerName: string | null;
   customerPhone: string | null;
+  paymentMethod: string | null;
   createdAt: string;
   createdBy: string;
   items: OrderItem[];
@@ -36,6 +38,7 @@ type Order = {
 type OrdersData = {
   orders: Order[];
   total: number;
+  payments: { cash: number; upi: number; unrecorded: number };
   scope:
     | { type: "today" }
     | { type: "event"; event: { id: string; name: string; status: string } };
@@ -74,7 +77,13 @@ export default function OrdersPage() {
       }
     >
       {data && (
-        <p className="mb-3 text-xs text-ink/40">{scopeLabel}</p>
+        <>
+          <p className="mb-1 text-xs text-ink/40">{scopeLabel}</p>
+          <p className="mb-3 text-xs text-ink/60">
+            Cash {formatINR(data.payments.cash)} - UPI {formatINR(data.payments.upi)}
+            {data.payments.unrecorded > 0 && ` - Not recorded ${formatINR(data.payments.unrecorded)}`}
+          </p>
+        </>
       )}
       {isLoading ? (
         <CenteredSpinner label="Loading orders…" />
@@ -115,6 +124,11 @@ export default function OrdersPage() {
                     ) : (
                       <span className="flex items-center gap-1 text-xs font-medium text-ink/50">
                         <Store size={13} /> Walk-in
+                      </span>
+                    )}
+                    {order.paymentMethod && (
+                      <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">
+                        {PAYMENT_LABELS[order.paymentMethod as "cash" | "upi"]}
                       </span>
                     )}
                     <span className="text-xs text-ink/40">{timeLabel}</span>

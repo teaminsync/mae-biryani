@@ -37,6 +37,7 @@ type OrderRow = {
   orderType: string;
   customerName: string | null;
   customerPhone: string | null;
+  paymentMethod: string | null;
   createdAt: Date;
   eventId: string | null;
   items: OrderItemRow[];
@@ -52,6 +53,7 @@ export function serializeOrder(order: OrderRow) {
     orderType: order.orderType,
     customerName: order.customerName,
     customerPhone: order.customerPhone,
+    paymentMethod: order.paymentMethod ?? null,
     createdAt: order.createdAt.toISOString(),
     createdBy: order.createdByUser?.name ?? "—",
     eventId: order.eventId ?? null,
