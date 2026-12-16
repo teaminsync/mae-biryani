@@ -35,19 +35,19 @@ export function ActiveEventBanner({ showWhenNone = false }: { showWhenNone?: boo
           <div className="flex items-center gap-2 border-b border-black/10 bg-brand/5 px-4 py-2 text-sm">
             <Link href="/events" className="flex min-w-0 flex-1 items-center gap-2">
               <span className="h-2 w-2 shrink-0 rounded-full bg-brand" />
-              <span className="font-medium text-brand">
+              <span className="min-w-0 truncate font-medium text-brand">
                 {data.event.name}
               </span>
               {data.event.location && (
                 <>
-                  <span className="text-ink/30">·</span>
-                  <span className="text-ink/60">{data.event.location}</span>
+                  <span className="shrink-0 text-ink/30">·</span>
+                  <span className="truncate text-ink/60">{data.event.location}</span>
                 </>
               )}
             </Link>
             <button
               onClick={() => setQuickAddOpen(true)}
-              className="shrink-0 rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand/90"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white hover:bg-brand/90"
               aria-label="Record petty cash or a freebie"
             >
               + Quick add

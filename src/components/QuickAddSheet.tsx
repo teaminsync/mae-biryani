@@ -28,7 +28,7 @@ export function QuickAddSheet({ event, initialTab = "petty", onClose }: QuickAdd
 
   // Freebie state
   const [sizeId, setSizeId] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState("1");
   const [recipient, setRecipient] = useState("");
 
   const { data: menuData } = useQuery({
@@ -65,14 +65,15 @@ export function QuickAddSheet({ event, initialTab = "petty", onClose }: QuickAdd
   }
 
   async function handleFreebieSubmit() {
-    if (!sizeId || quantity < 1 || quantity > 99 || !recipient.trim()) {
+    const qtyNum = Number(quantity);
+    if (!sizeId || quantity.trim() === "" || !Number.isInteger(qtyNum) || qtyNum < 1 || qtyNum > 99 || !recipient.trim()) {
       toast.error("Choose an item, quantity and recipient.");
       return;
     }
 
     setSaving(true);
     try {
-      await apiSend("/api/freebies", "POST", { sizeId, quantity, recipient: recipient.trim() });
+      await apiSend("/api/freebies", "POST", { sizeId, quantity: qtyNum, recipient: recipient.trim() });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["freebies"] }),
         qc.invalidateQueries({ queryKey: ["dashboard"] }),
@@ -80,7 +81,7 @@ export function QuickAddSheet({ event, initialTab = "petty", onClose }: QuickAdd
       ]);
       toast.success("Freebie recorded");
       setSizeId("");
-      setQuantity(1);
+      setQuantity("1");
       setRecipient("");
       onClose();
     } catch (e) {
@@ -91,7 +92,8 @@ export function QuickAddSheet({ event, initialTab = "petty", onClose }: QuickAdd
   }
 
   const pettyCashEnabled = pAmount.trim() !== "" && parseFloat(pAmount) > 0 && pNote.trim() !== "";
-  const freebieEnabled = sizeId !== "" && Number.isInteger(quantity) && quantity >= 1 && quantity <= 99 && recipient.trim() !== "";
+  const qtyNum = Number(quantity);
+  const freebieEnabled = sizeId !== "" && quantity.trim() !== "" && Number.isInteger(qtyNum) && qtyNum >= 1 && qtyNum <= 99 && recipient.trim() !== "";
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
@@ -205,11 +207,10 @@ export function QuickAddSheet({ event, initialTab = "petty", onClose }: QuickAdd
               <div>
                 <label className="label">Quantity</label>
                 <input
-                  type="number"
-                  min="1"
-                  max="99"
+                  type="text"
+                  inputMode="numeric"
                   value={quantity}
-                  onChange={(e) => setQuantity(parseInt(e.target.value, 10) || 1)}
+                  onChange={(e) => setQuantity(e.target.value)}
                   className="input nums"
                   disabled={saving}
                 />
